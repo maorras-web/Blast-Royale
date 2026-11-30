@@ -6364,7 +6364,7 @@ window.addEventListener('DOMContentLoaded', () => {
     // המתלים, הרתיעה, סיבוב הגלגלים והירי ממשיכים לעבוד כמו קודם - רק הצורה מוחלפת.
     // אם הקובץ לא נטען (אין רשת וכו'), נשאר התותח הישן שנבנה בקוד.
     // ==========================================================
-    const CLASSIC_GLB = 'classic-cannon.glb?v=3';
+    const CLASSIC_GLB = 'classic-cannon.glb?v=4';
     function classicGlbMat(src, hex, opts, plain) {
         const m = src.clone();
         m.vertexColors = false;
@@ -6387,8 +6387,10 @@ window.addEventListener('DOMContentLoaded', () => {
         const steel = classicGlbMat(bodyMetalMat, 0x3a4c70, { metalness: 0.55, roughness: 0.40, envMapIntensity: 0.45, clearcoat: 0 }, true);   // פלדה אפורה-כסופה כמו בתמונה
         const mats = {
             CL_Steel: steel,
-            CL_SteelLite: classicGlbMat(bodyMetalMat, 0x5a6c90, { metalness: 0.55, roughness: 0.35, envMapIntensity: 0.5, clearcoat: 0 }, true),
-            CL_Groove: darkMetalMat,
+            // פרטים דקים שמונחים על פני הגוף (חריצים, ידיות): polygonOffset מצייר אותם תמיד מעל הגוף,
+            // גם בטלפונים עם דיוק עומק נמוך - בלי זה הם 'נלחמים' בגוף ומהבהבים
+            CL_SteelLite: classicGlbMat(bodyMetalMat, 0x5a6c90, { metalness: 0.55, roughness: 0.35, envMapIntensity: 0.5, clearcoat: 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -8 }, true),
+            CL_Groove: classicGlbMat(darkMetalMat, null, { polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -4 }),
             CL_Chassis: darkMetalMat,
             CL_Glass: classicGlbMat(turBlueMat, 0x050a12, { envMapIntensity: 0.9 }),
             CL_Ring: classicGlbMat(turMetalMat, 0x8e9cb8, { roughness: 0.12 }),
@@ -6407,7 +6409,9 @@ window.addEventListener('DOMContentLoaded', () => {
             if (!o.isMesh) return;
             const nm = o.material && o.material.name;
             if (mats[nm]) { o.material.dispose(); o.material = mats[nm]; }
-            o.castShadow = true;
+            // פרטים דקים לא מטילים צל (צל של חריץ ברוחב 2 מ"מ על הגוף מרצד כשהתותח זז)
+            const detail = nm === 'CL_Groove' || nm === 'CL_SteelLite' || nm === 'CL_Hole';
+            o.castShadow = !detail;
             o.receiveShadow = true;
         });
         // ---- גוף + כיפה + טבעת: מחליפים את חלקי הקוד בתוך מתקן המתלים (הגוף ממשיך לצלול ולהיטות)
