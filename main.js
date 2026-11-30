@@ -184,7 +184,7 @@ window.addEventListener('DOMContentLoaded', () => {
     // בשלב הזה המשחק מתמקד במפה אחת בלבד: יער.
     // שומרים את ההגדרה פשוטה כדי שכל השיפור הגרפי יושקע בעולם אחד.
     const MAPS = {
-        forest: { name: 'PYRAMIDS', label: 'Pyramids', price: 0 },
+        // מפת הדשא (forest) הוסרה: היא האטה את המשחק. נשארה רק מפת המדבר.
         sand: { name: 'DESERT', label: 'Golden sands', price: 0 }   // לשנות price כדי להפוך את המפה לנעולה/בתשלום
     };
 
@@ -193,7 +193,7 @@ window.addEventListener('DOMContentLoaded', () => {
     try { purchasedMaps = JSON.parse(localStorage.getItem('bb3d_purchased_maps') || '[]'); } catch (e) { purchasedMaps = []; }
     purchasedMaps = purchasedMaps.filter(id => MAPS[id]);
     Object.keys(MAPS).forEach(id => { if (MAPS[id].price === 0 && !purchasedMaps.includes(id)) purchasedMaps.push(id); });
-    if (!MAPS[selectedMap] || !purchasedMaps.includes(selectedMap)) selectedMap = 'forest';
+    if (!MAPS[selectedMap] || !purchasedMaps.includes(selectedMap)) selectedMap = 'sand';
     localStorage.setItem('bb3d_map', selectedMap);
     localStorage.setItem('bb3d_purchased_maps', JSON.stringify(purchasedMaps));
 
@@ -3059,7 +3059,7 @@ window.addEventListener('DOMContentLoaded', () => {
 
     let builtMapId = null;
     function buildMap(mapId) {
-        if (!MAPS[mapId]) mapId = 'forest';
+        if (!MAPS[mapId]) mapId = 'sand';
         // המפה סטטית: אין סיבה לבנות אותה מחדש בכל התחלת משחק (בנייה = גיאומטריות, טקסטורות והעלאה למעבד הגרפי).
         if (mapId === builtMapId && mapGroup.children.length) return;
         builtMapId = mapId;
