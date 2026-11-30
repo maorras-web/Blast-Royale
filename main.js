@@ -3336,7 +3336,7 @@ window.addEventListener('DOMContentLoaded', () => {
     });
 
     const bodyMetalMat = new THREE.MeshPhysicalMaterial({
-        color: 0x2d3e49,
+        color: 0x6a7686,   // פלדה מוברשת בגוון שמפניה (כמו בתמונת ההמחשה)
         roughness: 0.46,
         metalness: 0.60,
         clearcoat: 0.05,
@@ -3344,7 +3344,7 @@ window.addEventListener('DOMContentLoaded', () => {
     });
 
     const edgeMetalMat = new THREE.MeshPhysicalMaterial({
-        color: 0x526572,
+        color: 0x5a6574,
         roughness: 0.42,
         metalness: 0.70,
         clearcoat: 0.03,
@@ -3760,26 +3760,14 @@ window.addEventListener('DOMContentLoaded', () => {
         }
         turBlue.push({
             geo: new THREE.LatheGeometry(pts, 36), p: [0, TUR_BASE_Y, 0],
-            c: turGrad(0x0e4c82, 0x3a95de, TUR_BASE_Y, TUR_BASE_Y + TUR_H)
+            c: turGrad(0x010205, 0x08111e, TUR_BASE_Y, TUR_BASE_Y + TUR_H)   // כיפה שחורה מבריקה
         });
     }
 
 
-    // פס שחור שעוטף את הכיפה מאמצע גובהה (לפי בקשת המשתמש)
-    {
-        const bpts = [];
-        const BN = 14, bLo = 0.56, bHi = 0.975; // טווח גובה הפס (חלק מגובה הכיפה)
-        const t0 = Math.asin(bLo), t1 = Math.asin(bHi);
-        for (let i = 0; i <= BN; i++) {
-            const t = t0 + (t1 - t0) * (i / BN);
-            const LIFT = 0.022; // הרמה לאורך הנורמל כדי שהפס לא ייצמד לכיפה (מונע הבהוב)
-            bpts.push(new THREE.Vector2(
-                TUR_R * Math.pow(Math.cos(t), 2 / TUR_N) + LIFT * Math.cos(t),
-                TUR_H * Math.pow(Math.sin(t), 2 / TUR_N) + LIFT * Math.sin(t)
-            ));
-        }
-        turMetal.push({ geo: new THREE.LatheGeometry(bpts, 48), p: [0, TUR_BASE_Y, 0], c: 0x151a20 });
-    }
+    // טבעת פלדה כסופה מלוטשת בבסיס הכיפה (שפה עבה ומעוגלת + צווארון שטוח מתחתיה), כמו בתמונת ההמחשה
+    turMetal.push({ geo: new THREE.TorusGeometry(TUR_R + 0.03, 0.10, 10, 48), p: [0, TUR_BASE_Y + 0.13, 0], r: [Math.PI / 2, 0, 0], c: 0xa4a6aa });
+    turMetal.push({ geo: new THREE.CylinderGeometry(TUR_R + 0.07, TUR_R + 0.10, 0.10, 48), p: [0, TUR_BASE_Y + 0.08, 0], c: 0x7e8186 });
 
     if (CLASSIC_SKIN) {
         const ms = makeClassicMetalSkin();
@@ -3847,6 +3835,8 @@ window.addEventListener('DOMContentLoaded', () => {
         child.position.y -= BODY_PIVOT_Y;
         bodyRig.add(child);
     });
+    // חלקי הגוף שנבנו בקוד (גוף, כיפה, טבעת) - מוחלפים במודל מ-Blender כשהוא נטען
+    const classicCodeBodyParts = bodyRig.children.filter(c => c !== barrelAssembly);
 
     // כל המשתנים כאן נמדדים ביחידות של התותח (לפני CANNON_SCALE).
     const suspensionMotion = {
@@ -4223,6 +4213,9 @@ window.addEventListener('DOMContentLoaded', () => {
     const hubBoltGeo = new THREE.CylinderGeometry(0.035, 0.035, 0.04, 6);
     const nvRingMat = new THREE.MeshStandardMaterial({ color: 0x080605, roughness: 0.8, metalness: 0.0 });
     const nvTreadMat = new THREE.MeshStandardMaterial({ color: 0x090908, roughness: 0.85, metalness: 0.0 });
+    // צמיג הקלאסי: גומי אפור-כהה מאובק (כמו בתמונת ההמחשה) במקום חום
+    const classicTireMat = nvTireMat.clone(); classicTireMat.color.setHex(0xaab8cc);
+    const classicTreadMat = nvTreadMat.clone(); classicTreadMat.color.setHex(0x23272c); classicTreadMat.roughness = 0.9;
     const MK2_TREAD_N = 18;            // פקעות בכל שורה
     const MK2_TREAD_ROWS = [-0.20, 0.0, 0.20];   // שלוש שורות לרוחב הצמיג, מתחלפות
     const nvTireGeo = new THREE.TorusGeometry(TIRE_MAJOR_R, TIRE_MINOR_R, 16, 44);
@@ -4269,14 +4262,14 @@ window.addEventListener('DOMContentLoaded', () => {
     }
     const mk2TreadGeo = taperedBox(0.22, 0.14, 0.17, 'y', 0.78);   // שן אחיזה בולטת (בלוק מחורץ)
     // בונה גומי חלק ונפוח עם שיני אחיזה נמוכות (משמש גם את הנובה וגם את הקלאסי). W = יחס הרוחב של הצמיג.
-    function addNvRubber(smoothTire, W) {
-        const smoothTorus = new THREE.Mesh(nvTireGeo, nvTireMat);
+    function addNvRubber(smoothTire, W, tireMat = nvTireMat, treadMat = nvTreadMat) {
+        const smoothTorus = new THREE.Mesh(nvTireGeo, tireMat);
         smoothTorus.scale.z = W;
         smoothTorus.castShadow = true;
         smoothTorus.receiveShadow = true;
         smoothTire.add(smoothTorus);
         const TIRE_W = W;
-        const treadMesh = new THREE.InstancedMesh(mk2TreadGeo, nvTreadMat, MK2_TREAD_N * MK2_TREAD_ROWS.length);
+        const treadMesh = new THREE.InstancedMesh(mk2TreadGeo, treadMat, MK2_TREAD_N * MK2_TREAD_ROWS.length);
         const treadDummy = new THREE.Object3D();
         treadDummy.rotation.order = 'ZXY';
         let treadIdx = 0;
@@ -4304,7 +4297,7 @@ window.addEventListener('DOMContentLoaded', () => {
             const cb = (Rb - TIRE_MAJOR_R) / TIRE_MINOR_R;
             const zFace = Math.pow(1 - Math.pow(Math.abs(cb), 2.5), 0.4) * TIRE_MINOR_R * TIRE_W;
             [1, -1].forEach(hs => {
-                const sideMesh = new THREE.InstancedMesh(hs > 0 ? sideGeoP : sideGeoN, nvTreadMat, MK2_TREAD_N);
+                const sideMesh = new THREE.InstancedMesh(hs > 0 ? sideGeoP : sideGeoN, treadMat, MK2_TREAD_N);
                 const sd = new THREE.Object3D();
                 for (let bi = 0; bi < MK2_TREAD_N; bi++) {
                     const ba = (bi + 0.25) * (Math.PI * 2 / MK2_TREAD_N);
@@ -4335,7 +4328,7 @@ window.addEventListener('DOMContentLoaded', () => {
 
         // צמיג קלאסי: אותו גומי חלק ונפוח של הנובה (עם שיני אחיזה קטנות), רחב יותר מהנובה
         const tireMesh = new THREE.Group();
-        addNvRubber(tireMesh, CLASSIC_TIRE_PUFF);
+        addNvRubber(tireMesh, CLASSIC_TIRE_PUFF, classicTireMat, classicTreadMat);
         wheel.add(tireMesh);
 
         // צמיג חלק עם דוגמת אחיזה נמוכה (קו חיצוני חלק כמו בתמונת המטרה) - מוצג רק בתותח האפור
@@ -4449,7 +4442,7 @@ window.addEventListener('DOMContentLoaded', () => {
         mesh.castShadow = true;
         mesh.receiveShadow = true;
         cannonGroup.add(mesh);
-        suspensionLinks.push({ mesh, a: start, b: end, aSprung, bSprung, len0: Math.max(length, 1e-6) });
+        suspensionLinks.push({ mesh, a: start, b: end, aSprung, bSprung, len0: Math.max(length, 1e-6), arm: { width, depth } });
         return mesh;
     }
 
@@ -6095,6 +6088,7 @@ window.addEventListener('DOMContentLoaded', () => {
     const PANEL_WIDTH = 0.014;
     const PANEL_MIN_SIZE = 1.8;   // חלק נחשב 'לוח גוף' אם המידה הגדולה שלו לפחות כזו
     const METAL_LOOK = 0.65;      // מינימום 'מתכתיות' לחלקי המתכת (0 = צבע, 1 = מתכת מלאה)
+    let classicFx = null;          // השתקפות + הצללה של התותח, בשביל המודל מ-Blender שנטען אחר כך
     {
         const pnK = { value: new THREE.Vector2(PANEL_WIDTH, PANEL_STRENGTH) };
         // מראה מתכתי ותלת-ממדי (כמה פעולות חשבון לכל פיקסל, בלי טקסטורות ובלי משולשים נוספים):
@@ -6355,13 +6349,130 @@ window.addEventListener('DOMContentLoaded', () => {
         // כיפת הקלאסי: זכוכית מבריקה במקום 'מתכת' - השתקפות חדה של השמיים ופסי האור, צבע כחול עמוק יותר
         if (typeof turBlueMat !== 'undefined' && !CLASSIC_SKIN) {
             turBlueMat.metalness = 0.0; turBlueMat.roughness = 0.08;
-            turBlueMat.envMap = cannonSunsetEnv; turBlueMat.envMapIntensity = 1.6;
-            turBlueMat.emissive.setHex(0x031a30); turBlueMat.needsUpdate = true;
+            turBlueMat.envMap = cannonSunsetEnv; turBlueMat.envMapIntensity = 0.55;
+            turBlueMat.emissive.setHex(0x000204); turBlueMat.needsUpdate = true;
         }
         if (typeof turMetalMat !== 'undefined' && !CLASSIC_SKIN) {   // פס הכיפה: מתכת כהה מלוטשת
             turMetalMat.metalness = 0.9; turMetalMat.roughness = 0.22; turMetalMat.needsUpdate = true;
         }
         window.__scratchMats = panelMats.size;
+        classicFx = { env: cannonSunsetEnv, metal3D: addMetal3D };
+    }
+
+    // ==========================================================
+    // התותח הקלאסי מ-Blender (classic-cannon.glb): גוף, כיפה, טבעת, קנים וגלגלים.
+    // המתלים, הרתיעה, סיבוב הגלגלים והירי ממשיכים לעבוד כמו קודם - רק הצורה מוחלפת.
+    // אם הקובץ לא נטען (אין רשת וכו'), נשאר התותח הישן שנבנה בקוד.
+    // ==========================================================
+    const CLASSIC_GLB = 'classic-cannon.glb?v=3';
+    function classicGlbMat(src, hex, opts, plain) {
+        const m = src.clone();
+        m.vertexColors = false;
+        if (hex != null) m.color.setHex(hex);
+        if (opts) Object.assign(m, opts);
+        m.onBeforeCompile = plain && classicFx ? classicFx.metal3D : src.onBeforeCompile;   // plain = בלי רשת השריטות
+        m.extensions = Object.assign({}, src.extensions, { derivatives: true });
+        if (!m.envMap && classicFx && classicFx.env) m.envMap = classicFx.env;
+        if (m.onBeforeCompile.toString().length <= 30 && classicFx) m.onBeforeCompile = classicFx.metal3D;
+        m.needsUpdate = true;
+        return m;
+    }
+    let classicGlbActive = false;
+    function applyClassicGlb(gltf) {
+        const root = gltf.scene;
+        const glbBody = root.getObjectByName('CL_Body'), glbBarrels = root.getObjectByName('CL_Barrels');
+        const glbWheel = root.getObjectByName('CL_Wheel_FL'), glbArm = root.getObjectByName('CL_ArmUnit');
+        if (!glbBody || !glbBarrels || !glbWheel || !glbArm) return;
+        // חומרים: משתמשים בחומרים של המשחק (אותה תאורת שקיעה והשתקפות) לפי שם החומר מ-Blender
+        const steel = classicGlbMat(bodyMetalMat, 0x3a4c70, { metalness: 0.55, roughness: 0.40, envMapIntensity: 0.45, clearcoat: 0 }, true);   // פלדה אפורה-כסופה כמו בתמונה
+        const mats = {
+            CL_Steel: steel,
+            CL_SteelLite: classicGlbMat(bodyMetalMat, 0x5a6c90, { metalness: 0.55, roughness: 0.35, envMapIntensity: 0.5, clearcoat: 0 }, true),
+            CL_Groove: darkMetalMat,
+            CL_Chassis: darkMetalMat,
+            CL_Glass: classicGlbMat(turBlueMat, 0x050a12, { envMapIntensity: 0.9 }),
+            CL_Ring: classicGlbMat(turMetalMat, 0x8e9cb8, { roughness: 0.12 }),
+            CL_Barrel: classicGlbMat(turMetalMat, 0x7486a6),
+            CL_BarrelDk: classicGlbMat(turMetalMat, 0x404a5e),
+            CL_Hole: hubDarkMat,
+            CL_Rubber: new THREE.MeshStandardMaterial({ color: 0x13161f, roughness: 0.95, metalness: 0.0 }),   // גומי אפור-כהה מט
+            CL_RimStar: classicGlbMat(chromeMat, 0x75849e),
+            CL_RimDark: gunmetalMat,
+            CL_RimLip: classicGlbMat(gunmetalMat, 0x2c3340, null, true),
+            CL_ArmSteel: classicGlbMat(suspensionMetalMat, 0x4a5a78, { roughness: 0.38 }, true),
+            CL_FrameDark: classicGlbMat(suspensionDarkMetalMat, 0x1a1f27, null, true),
+            CL_Coil: suspensionRubberMat
+        };
+        root.traverse(o => {
+            if (!o.isMesh) return;
+            const nm = o.material && o.material.name;
+            if (mats[nm]) { o.material.dispose(); o.material = mats[nm]; }
+            o.castShadow = true;
+            o.receiveShadow = true;
+        });
+        // ---- גוף + כיפה + טבעת: מחליפים את חלקי הקוד בתוך מתקן המתלים (הגוף ממשיך לצלול ולהיטות)
+        classicCodeBodyParts.forEach(part => {
+            bodyRig.remove(part);
+            const k = classicBodyParts.indexOf(part);
+            if (k >= 0) classicBodyParts.splice(k, 1);
+        });
+        glbBody.position.set(0, -BODY_PIVOT_Y, 0);
+        glbBody.visible = !cannonLookIsMk2;
+        bodyRig.add(glbBody);
+        classicBodyParts.push(glbBody);
+        // ---- קנים: בתוך מכלול הרתיעה, באותו מקום בדיוק
+        barrelAssembly.remove(barrelMesh);
+        glbBarrels.position.set(-barrelAssembly.position.x, -barrelAssembly.position.y - BODY_PIVOT_Y, -barrelAssembly.position.z);
+        barrelAssembly.add(glbBarrels);
+        // ---- גלגלים: הגלגל מ-Blender נכנס לקבוצת הצמיג של כל גלגל (ממשיך להסתובב)
+        wheelOuter_smooth.forEach(sw => {
+            sw.tire.children.slice().forEach(c => sw.tire.remove(c));
+            const w = glbWheel.clone();
+            w.position.set(0, 0, 0);
+            sw.tire.add(w);
+            sw.extra.forEach(m => { if (m.parent) m.parent.remove(m); });
+            sw.extra = [];
+        });
+        // ---- המתלה הקלאסי הישן יוצא לגמרי (גם מהחישוב בכל פריים), הנובה לא נגעת
+        const drop = m => { if (m && m.parent) m.parent.remove(m); };
+        for (let k = suspensionLinks.length - 1; k >= 0; k--) if (!suspensionLinks[k].mk2Only) { drop(suspensionLinks[k].mesh); suspensionLinks.splice(k, 1); }
+        for (let k = suspensionSprings.length - 1; k >= 0; k--) if (!suspensionSprings[k].mk2Only) { drop(suspensionSprings[k].group); suspensionSprings.splice(k, 1); }
+        for (let k = suspensionJoints.length - 1; k >= 0; k--) if (!suspensionJoints[k].mk2Only) { drop(suspensionJoints[k].mesh); suspensionJoints.splice(k, 1); }
+        suspensionOuterParts.forEach(P => drop(P.mesh)); suspensionOuterParts.length = 0;
+        centralFrameParts.forEach(drop); centralFrameParts.length = 0;
+        // ---- המתלה החדש מ-Blender:
+        // עמודי הגלגל + בולמים וקפיצים: צמודים לגלגלים (לא זזים עם הגוף)
+        root.children.slice().forEach(o => {
+            if (!/^CL_Sus(Frame|Spring)_/.test(o.name)) return;
+            o.visible = !cannonLookIsMk2;
+            cannonGroup.add(o);
+            centralFrameParts.push(o);   // מוסתר כשהנובה פעיל
+        });
+        // זרועות: קורה אחת מ-Blender לכל זרוע, נמתחת בין הגוף (זז) לעמוד הגלגל (קבוע) - אותן נקודות בדיוק כמו במודל
+        const ARM_Z = 0.27, KX = 1.68;
+        const armMat = mats.CL_ArmSteel;
+        [-1, 1].forEach(sd => [1, -1].forEach(zs => {
+            const z = zs * ARM_Z;
+            [[new THREE.Vector3(sd * 0.80, 0.56, z), new THREE.Vector3(sd * KX, WHEEL_Y - 0.06, z), 0.19, 0.135],
+             [new THREE.Vector3(sd * 1.00, 0.86, z), new THREE.Vector3(sd * KX, WHEEL_Y + 0.32, z), 0.165, 0.125]].forEach(([a, b, w, d]) => {
+                const len0 = a.distanceTo(b);
+                const g = glbArm.geometry.clone();
+                g.scale(w, len0, d);
+                const mesh = new THREE.Mesh(g, armMat);
+                mesh.position.copy(a).add(b).multiplyScalar(0.5);
+                mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3().subVectors(b, a).normalize());
+                mesh.castShadow = true; mesh.receiveShadow = true;
+                mesh.visible = !cannonLookIsMk2;
+                cannonGroup.add(mesh);
+                suspensionLinks.push({ mesh, a, b, aSprung: true, bSprung: false, len0 });
+            });
+        }));
+        classicGlbActive = true;
+        suspensionMotion.rest = false;
+        window.__classicGlb = true;
+    }
+    if (typeof THREE.GLTFLoader !== 'undefined') {
+        new THREE.GLTFLoader().load(CLASSIC_GLB, applyClassicGlb, undefined, e => console.warn('classic-cannon.glb not loaded', e));
     }
 
     function applyCannonLook(isMk2) {
@@ -10382,7 +10493,7 @@ window.addEventListener('DOMContentLoaded', () => {
                 muzzleY = cannonGroup.position.y + (hoverRig.position.y + HV_MUZZLE_Y * HV_SIZE) * CANNON_SCALE;
                 muzzleXs = [cannonGroup.position.x - HV_BARREL_X * HV_SIZE * CANNON_SCALE, cannonGroup.position.x + HV_BARREL_X * HV_SIZE * CANNON_SCALE];
             } else {
-                muzzleY = cannonGroup.position.y + (1.5 + CANNON_BODY_LIFT) * CANNON_SCALE;
+                muzzleY = cannonGroup.position.y + (classicGlbActive ? 2.68 : 1.5 + CANNON_BODY_LIFT) * CANNON_SCALE;   // 2.68 = פתח הקנים במודל
                 muzzleXs = [cannonGroup.position.x - 0.35 * CANNON_SCALE, cannonGroup.position.x + 0.35 * CANNON_SCALE];
             }
 
