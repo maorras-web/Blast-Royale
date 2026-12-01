@@ -6833,7 +6833,7 @@ window.addEventListener('DOMContentLoaded', () => {
         .lv-btn.can{animation:lvPulse 1.6s ease-in-out infinite}
         .lv-btn:disabled{filter:grayscale(.85) brightness(.85)}
         .lv-shine{position:absolute;top:-25%;left:-60%;width:38%;height:150%;pointer-events:none;transform:skewX(-20deg);
-            background:linear-gradient(100deg,transparent,rgba(255,255,255,.8),transparent);animation:lvShine 2.7s ease-in-out infinite}
+            background:linear-gradient(100deg,transparent,rgba(255,255,255,.8),transparent);animation:lvShine 2.7s ease-in-out infinite;will-change:transform}
         .lv-top{position:relative;display:flex;align-items:center;gap:6px;font-size:12px;font-weight:900;letter-spacing:1.8px;
             color:#0f4a06;text-shadow:0 1px 0 rgba(255,255,255,.55)}
         .lv-top svg{animation:lvBob 1s ease-in-out infinite}
@@ -6847,7 +6847,7 @@ window.addEventListener('DOMContentLoaded', () => {
         @keyframes lvIn{0%{opacity:0;transform:translateX(-50%) translateY(46px) scale(.8)}100%{opacity:1;transform:translateX(-50%) translateY(0) scale(1)}}
         @keyframes lvPulse{50%{transform:scale(1.045)}}
         @keyframes lvGlow{50%{opacity:.35}}
-        @keyframes lvShine{0%,55%{left:-60%}100%{left:130%}}
+        @keyframes lvShine{0%,55%{transform:translateX(0) skewX(-20deg)}100%{transform:translateX(500%) skewX(-20deg)}}
         @keyframes lvBob{50%{transform:translateY(-2px)}}
         @keyframes lvHint{0%,100%{opacity:1;transform:translate(-50%,-50%) scale(1)}50%{opacity:.5;transform:translate(-50%,-50%) scale(1.05)}}
         @keyframes lvBurst{0%{opacity:1;transform:scale(1)}100%{opacity:0;transform:scale(11)}}`;

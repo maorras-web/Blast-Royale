@@ -1426,3 +1426,15 @@ html body #ui-container .ui-card:nth-child(3) > * { position: relative; top: .6p
     html body #ui-container .ui-card:nth-child(2) { padding: 0 10px 0 7px; }
     html body #ui-container .ui-card:nth-child(3) { padding: 0 8px; }
 }
+
+/* ---- מסך "TAP TO START": בלי פילטרים ובלי טקסט-גרדיאנט מונפש מעל המשחק (בחלק מהטלפונים זה גורם להבהוב
+   של כל התמונה מתחתיו). צבע זהב אחיד + צל קבוע, והאנימציה רק שקיפות (הכי זולה, בלי ציור מחדש). ---- */
+html body .lv-hint {
+    background: none !important; -webkit-background-clip: border-box !important; background-clip: border-box !important;
+    -webkit-text-fill-color: #ffe48a !important; color: #ffe48a !important; filter: none !important;
+    text-shadow: 0 2px 0 #4a3209, 0 3px 8px rgba(0, 0, 0, .55) !important;
+    animation: lvHintSoft 1.4s ease-in-out infinite !important; will-change: opacity;
+    transform: translate(-50%, -50%);
+}
+@keyframes lvHintSoft { 0%, 100% { opacity: 1; } 50% { opacity: .45; } }
+html body .lv-wrap::after { animation: none !important; opacity: .7; }
