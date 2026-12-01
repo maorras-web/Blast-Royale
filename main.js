@@ -7647,8 +7647,8 @@ window.addEventListener('DOMContentLoaded', () => {
 
     let resChecked = (window.devicePixelRatio || 1) <= 1.5, resLast = 0, resAcc = 0, resFrames = 0, resWarm = 0;
 
-    // ================= גרסת בדיקה: פאנל כפתורים לאיתור ההבהוב =================
-    (function debugPanel() {
+    // ================= פאנל בדיקה לאיתור ההבהוב: מופיע רק כשפותחים את המשחק עם ?debug=1 בסוף הכתובת =================
+    if (/[?&]debug=1/.test(location.search)) (function debugPanel() {
         const tests = [];
         const cannonMats = () => { const set = new Set(); cannonGroup.traverse(o => { if (o.isMesh && o.material && !Array.isArray(o.material) && o.material.isMeshStandardMaterial) set.add(o.material); }); return [...set]; };
         const cannonMeshes = () => { const a = []; cannonGroup.traverse(o => { if (o.isMesh) a.push(o); }); return a; };
