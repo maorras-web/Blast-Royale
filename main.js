@@ -5567,94 +5567,15 @@ window.addEventListener('DOMContentLoaded', () => {
         const childHp = Math.max(1, Math.floor(data.maxHp / 2));
         const childSize = data.size * ROCK_CHILD_SCALE;
         const speed = data.speedX || ROCK_SPEED_X;
-        spawnRock(r.position.x - 0.3, r.position.y, childHp, childSize, -speed, 0.09, false, !!data.crystal);
-        spawnRock(r.position.x + 0.3, r.position.y, childHp, childSize, speed, 0.09, false, !!data.crystal);
+        spawnRock(r.position.x - 0.3, r.position.y, childHp, childSize, -speed, 0.09, false);
+        spawnRock(r.position.x + 0.3, r.position.y, childHp, childSize, speed, 0.09, false);
     }
 
-    // ==========================================
-    // סלעי קריסטל קרח: מופיעים רק בשלבים מסוימים (שלב 3, 6, 9, 12, 18... ולא בשלבי בוס)
-    // ==========================================
-    const CRYSTAL_EVERY = 3;
-    const CRYSTAL_FLASH_COLOR = new THREE.Color(0xdff6ff);
-    function isCrystalLevel(lv) {
-        return lv % CRYSTAL_EVERY === 0 && lv % BOSS_EVERY !== 0;
-    }
-    let crystalTex = null;
-    function getCrystalTextures() {
-        if (crystalTex) return crystalTex;
-        // כדור מגן: הילה כחולה רכה עם טבעת דקה בקצה
-        const a = document.createElement('canvas'); a.width = a.height = 128;
-        const g = a.getContext('2d');
-        const gr = g.createRadialGradient(64, 64, 20, 64, 64, 62);
-        gr.addColorStop(0, 'rgba(150,215,255,0.00)');
-        gr.addColorStop(0.72, 'rgba(150,215,255,0.16)');
-        gr.addColorStop(0.92, 'rgba(190,235,255,0.50)');
-        gr.addColorStop(1, 'rgba(190,235,255,0)');
-        g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
-        // סמל ברק זוהר
-        const b = document.createElement('canvas'); b.width = b.height = 128;
-        const h = b.getContext('2d');
-        h.shadowColor = 'rgba(255,255,255,0.9)'; h.shadowBlur = 14;
-        h.fillStyle = '#4a5cf0';
-        h.beginPath();
-        h.moveTo(74, 10); h.lineTo(34, 70); h.lineTo(60, 70); h.lineTo(48, 118);
-        h.lineTo(96, 50); h.lineTo(68, 50); h.closePath();
-        h.fill();
-        const ta = new THREE.CanvasTexture(a), tb = new THREE.CanvasTexture(b);
-        ta.generateMipmaps = false; tb.generateMipmaps = false;
-        ta.minFilter = THREE.LinearFilter; tb.minFilter = THREE.LinearFilter;
-        crystalTex = {
-            bubble: new THREE.SpriteMaterial({ map: ta, transparent: true, depthWrite: false }),
-            bolt: new THREE.SpriteMaterial({ map: tb, transparent: true, depthTest: false, opacity: 1 })
-        };
-        return crystalTex;
-    }
-    // גוף קריסטל: כדור פאות מוארך וחד, בלי צבעי קודקודים (הצבע בא מהחומר)
-    function createCrystalGeometry(size) {
-        const geo = new THREE.IcosahedronGeometry(1, 1).toNonIndexed();
-        const pos = geo.attributes.position;
-        const ph = [Math.random() * 6.28, Math.random() * 6.28, Math.random() * 6.28];
-        for (let i = 0; i < pos.count; i++) {
-            const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
-            const l = Math.hypot(x, y, z) || 1;
-            const nx = x / l, ny = y / l, nz = z / l;
-            const r = 1 + 0.16 * Math.sin(nx * 3.1 + ph[0]) * Math.cos(ny * 2.7 + ph[1]) + 0.10 * Math.sin(nz * 4.3 + ph[2]);
-            pos.setXYZ(i, nx * r * size * 0.92, ny * r * size * 1.10, nz * r * size * 0.80);
-        }
-        geo.computeVertexNormals();
-        return geo;
-    }
-    function addCrystalLook(rock, size) {
-        const tex = getCrystalTextures();
-        const extras = [];
-        // ליבה כהה יותר בפנים: נותנת עומק לקרח
-        const coreGeo = createCrystalGeometry(size * 0.60);
-        const coreMat = new THREE.MeshBasicMaterial({ color: 0x3b7fe0, transparent: true, opacity: 0.45, depthWrite: false });
-        const core = new THREE.Mesh(coreGeo, coreMat);
-        core.rotation.set(0.5, 0.7, 0.2);
-        rock.add(core);
-        extras.push(coreGeo, coreMat);
-        // סמל הברק מאחורי המספר
-        const bolt = new THREE.Sprite(tex.bolt);
-        bolt.scale.set(size * 1.45, size * 1.45, 1);
-        bolt.position.y = size * 0.06;
-        bolt.renderOrder = 19;
-        rock.add(bolt);
-        return extras;
-    }
-
-    function spawnRock(x, y, hp, size, launchVx = null, launchVy = null, entering = false, crystal = false) {
+    function spawnRock(x, y, hp, size, launchVx = null, launchVy = null, entering = false) {
         const tier = getRockTier(hp);
-        const geo = crystal ? createCrystalGeometry(size)
-            : stoneBlockShapes ? stoneBlockShapes[Math.floor(Math.random() * stoneBlockShapes.length)].clone().scale(size * 0.8, size * 0.8, size * 0.8)
+        const geo = stoneBlockShapes ? stoneBlockShapes[Math.floor(Math.random() * stoneBlockShapes.length)].clone().scale(size * 0.8, size * 0.8, size * 0.8)
             : createStoneBlockGeometry(size);
-        const mat = crystal
-            ? new THREE.MeshStandardMaterial({
-                color: 0xbfe6ff, roughness: 0.12, metalness: 0.15, flatShading: true,
-                transparent: true, opacity: 0.84, side: THREE.DoubleSide, depthWrite: false,
-                emissive: 0x2a79c8, emissiveIntensity: 0.7
-            })
-            : new THREE.MeshStandardMaterial({
+        const mat = new THREE.MeshStandardMaterial({
             color: 0xa89c8c,   // מכהה את הטפט (בתאורת המדבר הוא יצא כמעט לבן)
             map: getStoneBlockTextures().faces[getStoneTierIndex(hp)],
             // קוביות חזקות: סדקים זוהרים (אדום / זהב) כמו בתמונה
@@ -5696,9 +5617,9 @@ window.addEventListener('DOMContentLoaded', () => {
             toneMapped: false
         });
         const label = new THREE.Sprite(spriteMat);
-        label.scale.set(crystal ? size * 1.55 : size * 1.08, crystal ? size * 1.55 : size * 1.08, 1);   // קובייה: בגודל הריבוע הפנימי של הטפט   // המספר גדול מעט יחסית לסלע הקטן, כדי להישאר קריא
+        label.scale.set(size * 1.08, size * 1.08, 1);   // קובייה: בגודל הריבוע הפנימי של הטפט   // המספר גדול מעט יחסית לסלע הקטן, כדי להישאר קריא
         label.renderOrder = 20;
-        label.position.set(0, 0, crystal ? 0 : size * 0.82);   // על מרכז הפאה הקדמית (לא במרכז הקובייה, שנראה מוזז כשהמצלמה מלמעלה)
+        label.position.set(0, 0, size * 0.82);   // על מרכז הפאה הקדמית (לא במרכז הקובייה, שנראה מוזז כשהמצלמה מלמעלה)
         rock.add(label);
 
         const initVx = launchVx !== null ? launchVx : (Math.random() < 0.5 ? -1 : 1) * ROCK_SPEED_X;
@@ -5720,14 +5641,11 @@ window.addEventListener('DOMContentLoaded', () => {
             texture,
             hitCooldown: 0,
             flash: 0,                                   // הבהוב קצר בפגיעת כדור (0..1)
-            baseEmissive: new THREE.Color(crystal ? 0x2a79c8 : (getStoneCrackGlow(hp) || tier.emissive)),
-            crystal: !!crystal,
-            block: !crystal,                            // קוביית אבן
+            baseEmissive: new THREE.Color(getStoneCrackGlow(hp) || tier.emissive),
+            block: true,                                // קוביית אבן
             lean: 0,
             ph: Math.random() * 10,
-            extras: null
         };
-        if (crystal) rock.userData.extras = addCrystalLook(rock, size);
 
         rock.userData.contactShadow = createRockContactShadow(size);
 
@@ -6036,10 +5954,8 @@ window.addEventListener('DOMContentLoaded', () => {
 
     function removeRock(rock, index) {
         if (rock.userData.isBoss) onBossDefeated(rock);
-        else spawnImpactBurst(rock.position.x, rock.position.y, rock.position.z, rock.userData.crystal ? 0x9fdcff : 0xfde68a);
-        if (rock.userData.crystal) spawnImpactBurst(rock.position.x, rock.position.y, rock.position.z, 0xe6f8ff);
-        if (rock.userData.extras) rock.userData.extras.forEach(e => e.dispose());
-        if (rock.position.y < 2.2 && !rock.userData.crystal) {
+        else spawnImpactBurst(rock.position.x, rock.position.y, rock.position.z, 0xfde68a);
+        if (rock.position.y < 2.2) {
             spawnDustBurst(rock.position.x, rock.position.y, rock.position.z);
         }
 
@@ -6191,10 +6107,10 @@ window.addEventListener('DOMContentLoaded', () => {
     // הוא סלע לכל דבר בשביל כל סוגי הנשק (כדורים, טילים, ברק, לייזר, פלזמה), ולכן אין צורך בקוד נשק נפרד.
     // ==========================================
     const BOSS_EVERY = 5;                      // בוס בכל שלב שמתחלק במספר הזה
-    const BOSS_HP_FACTOR = 16;                 // חיי הבוס = חיי סלע רגיל בשלב הזה x המספר הזה
+    const BOSS_HP_FACTOR = 12;                 // חיי הבוס = חיי סלע רגיל בשלב הזה x המספר הזה
     const BOSS_SIZE = 2.4 * (0.5 + 0.5 * ROCK_SIZE_SCALE);   // הבוס קטן פחות מהסלעים הרגילים
     const BOSS_MAX_ROCKS = 7;                  // אם כבר יש כל כך הרבה סלעים על המסך, הוא לא מפיל עוד
-    const BOSS_DROP_FRAMES = [150, 115, 85];   // כל כמה פריימים הוא מפיל סלע (לפי שלב הקרב)
+    const BOSS_DROP_FRAMES = [180, 140, 105];   // כל כמה פריימים הוא מפיל סלע (לפי שלב הקרב)
     let bossRock = null;
     let bossUi = null;
 
@@ -6257,7 +6173,7 @@ window.addEventListener('DOMContentLoaded', () => {
         const ui = ensureBossUI();
         const topY = getScreenTopWorldY();
         const size = BOSS_SIZE;
-        const hp = Math.round((8 + level * 6) * BOSS_HP_FACTOR);
+        const hp = Math.round(rockBaseHp(level) * BOSS_HP_FACTOR);
 
         spawnRock(0, topY + size + 2, hp, size, 0, 0, false);
         const r = rocks[rocks.length - 1];
@@ -6300,7 +6216,7 @@ window.addEventListener('DOMContentLoaded', () => {
         for (let i = 0; i < n; i++) {
             if (rocks.length > BOSS_MAX_ROCKS) return;
             const size = (0.95 + Math.random() * 0.45) * ROCK_SIZE_SCALE;
-            const hp = Math.max(4, Math.floor((8 + level * 6) * (size / ROCK_SIZE_SCALE / 1.2) * 0.7));
+            const hp = Math.max(4, Math.floor(rockBaseHp(level) * (size / ROCK_SIZE_SCALE / 1.2) * 0.7));
             const dir = (i % 2 === 0 ? 1 : -1) * (Math.random() < 0.5 ? 1 : -1);
             spawnRock(
                 r.position.x + (Math.random() - 0.5) * d.size,
@@ -6617,6 +6533,8 @@ window.addEventListener('DOMContentLoaded', () => {
     }
 
     let hasStartedFirstWave = false;
+    // רמת קושי: חיים בסיסיים של סלע בשלב (היה 8 + שלב x 6; הורד בכ-25%)
+    function rockBaseHp(lv) { return 6 + lv * 4.5; }
     function startNextWave() {
         // לא מתחילים גל חדש עד שכל הסלעים נעלמו.
         if (rocks.length === 0) {
@@ -6629,19 +6547,18 @@ window.addEventListener('DOMContentLoaded', () => {
                 return;
             }
 
-            const count = Math.min(2 + Math.floor(level / 2), 5);
-            const crystalWave = isCrystalLevel(level);
+            const count = Math.min(2 + Math.floor(level / 3), 4);   // פחות סלעים בכל גל (היה עד 5, נוסף אחד כל 2 שלבים)
             // כמו במשחק ההשראה: הסלעים נכנסים מצדי המסך (לסירוגין) בגובה קבוע, ורק אחרי שנכנסו מתחילה הכבידה.
             const topY = getScreenTopWorldY();
             const enterY = 0.2 + (topY - 0.2) * 0.62;
             for (let i = 0; i < count; i++) {
                 const size = (0.95 + Math.random() * 0.8) * ROCK_SIZE_SCALE;
-                const hp = Math.floor((8 + level * 6) * (size / ROCK_SIZE_SCALE / 1.2));
+                const hp = Math.floor(rockBaseHp(level) * (size / ROCK_SIZE_SCALE / 1.2));
                 const side = i % 2 === 0 ? -1 : 1;
                 const lane = Math.floor(i / 2);
                 const spawnX = side * (screenLimitX + 2.6 + size + lane * (size * 2.6 + 0.6));
                 const spawnY = Math.min(enterY, topY - size - 2.5);
-                spawnRock(spawnX, spawnY, hp, size, -side * ROCK_SPEED_X * (0.92 + Math.random() * 0.16), 0, true, crystalWave);
+                spawnRock(spawnX, spawnY, hp, size, -side * ROCK_SPEED_X * (0.92 + Math.random() * 0.16), 0, true);
             }
 
             updateUI();
@@ -7900,7 +7817,7 @@ window.addEventListener('DOMContentLoaded', () => {
             // הבהוב פגיעה: הסלע מתחמם לרגע ו"קופץ" מעט בגודל, ואז חוזר לרגיל.
             if (data.flash > 0) {
                 data.flash = Math.max(0, data.flash - 0.12);
-                r.material.emissive.copy(data.baseEmissive).lerp(data.crystal ? CRYSTAL_FLASH_COLOR : ROCK_FLASH_COLOR, data.flash);
+                r.material.emissive.copy(data.baseEmissive).lerp(ROCK_FLASH_COLOR, data.flash);
                 r.material.emissiveIntensity = (r.material.emissiveMap ? 2.4 : 0.5) + data.flash * 0.8;
                 r.scale.setScalar(1 + data.flash * 0.05);
             }
@@ -8017,7 +7934,7 @@ window.addEventListener('DOMContentLoaded', () => {
             // ==================================
             const cannonImpact = data.isBoss ? 0 : collideRockWithCannon(r, cannonColVx);   // הבוס לא נוגע בתותח
             if (cannonImpact > 0.02 && data.hitCooldown <= 0) {
-                playerHp -= 10;
+                playerHp -= 8;   // נזק לפגיעה (היה 10)
                 data.hitCooldown = 24;
                 cannonRecoil = -0.08;
                 suspensionKick(0.032, 0);
