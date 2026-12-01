@@ -5340,6 +5340,7 @@ window.addEventListener('DOMContentLoaded', () => {
         weaponFx.forEach(disposeWeaponFx);
         weaponFx.length = 0;
         hideLaser();
+        bfxReset();
     }
 
     // ==========================================
@@ -6035,7 +6036,7 @@ window.addEventListener('DOMContentLoaded', () => {
 
     function removeRock(rock, index) {
         if (rock.userData.isBoss) onBossDefeated(rock);
-        spawnImpactBurst(rock.position.x, rock.position.y, rock.position.z, rock.userData.crystal ? 0x9fdcff : 0xfde68a);
+        else spawnImpactBurst(rock.position.x, rock.position.y, rock.position.z, rock.userData.crystal ? 0x9fdcff : 0xfde68a);
         if (rock.userData.crystal) spawnImpactBurst(rock.position.x, rock.position.y, rock.position.z, 0xe6f8ff);
         if (rock.userData.extras) rock.userData.extras.forEach(e => e.dispose());
         if (rock.position.y < 2.2 && !rock.userData.crystal) {
@@ -6196,7 +6197,6 @@ window.addEventListener('DOMContentLoaded', () => {
     const BOSS_DROP_FRAMES = [150, 115, 85];   // כל כמה פריימים הוא מפיל סלע (לפי שלב הקרב)
     let bossRock = null;
     let bossUi = null;
-    let bossSpikeGeo = null;
 
     function ensureBossUI() {
         if (bossUi) return bossUi;
@@ -6268,33 +6268,27 @@ window.addEventListener('DOMContentLoaded', () => {
         d.t = 0;
         d.intro = 0;                                   // 0..1: ירידה מלמעלה המסך
         d.startY = r.position.y;
-        d.hoverY = 0.2 + (topY - 0.2) * 0.64;          // גובה הריחוף (מתחת לכרטיסי המידע)
+        d.hoverY = 0.2 + (topY - 0.2) * 0.54;          // קוביית הבוס גבוהה יותר מהסלע הישן: קצת נמוך יותר כדי לא להיכנס מתחת לפס החיים          // גובה הריחוף (מתחת לכרטיסי המידע)
         d.sway = 0;
         d.phase = 0;
         d.dropT = 90;
 
-        // מראה: גוון אדום חם וקוצים בקשת מעל הסלע. ללא צל מגע על הקרקע (הוא באוויר).
-        r.material.color.setHex(0xff9a88);
-        d.baseEmissive.setHex(0x7a1408);
+        // מראה: קוביית אבן גדולה עם הסדקים הזהובים, זוהר אדום-כתום שמתחזק ככל שהבוס נחלש. ללא צל מגע (הוא באוויר).
+        r.material.map = getStoneBlockTextures().faces[3];
+        r.material.emissiveMap = getStoneBlockTextures().glow;
+        r.material.color.setHex(0xb8a48e);
+        d.baseEmissive.setHex(BOSS_GLOW);
         r.material.emissive.copy(d.baseEmissive);
-        r.material.emissiveIntensity = 0.6;
+        r.material.emissiveIntensity = 1.6;
+        r.material.needsUpdate = true;
         if (d.contactShadow) {
             scene.remove(d.contactShadow);
             if (d.contactShadow.geometry) d.contactShadow.geometry.dispose();
             if (d.contactShadow.material) d.contactShadow.material.dispose();
             d.contactShadow = null;
         }
-        if (!bossSpikeGeo) bossSpikeGeo = new THREE.ConeGeometry(0.2, 0.7, 6);
-        const spikeMat = new THREE.MeshStandardMaterial({ color: 0x3a0d0a, roughness: 0.5, metalness: 0.4, flatShading: true });
-        for (let i = 0; i < 7; i++) {
-            const a = -1.15 + i * (2.3 / 6);
-            const sp = new THREE.Mesh(bossSpikeGeo, spikeMat);
-            sp.position.set(Math.sin(a) * size * 0.95, Math.cos(a) * size * 0.95, 0.1);
-            sp.rotation.z = -a;
-            sp.scale.setScalar(0.8 + (i % 2) * 0.35);
-            r.add(sp);
-        }
 
+        bfxInit();
         bossRock = r;
         ui.lastPct = -1;
         updateBossBar(d);
@@ -6328,7 +6322,11 @@ window.addEventListener('DOMContentLoaded', () => {
         const amp = Math.max(0.5, screenLimitX - d.size * 0.55);
         d.sway += 0.011 * [1, 1.35, 1.7][d.phase];
         r.position.x = Math.sin(d.sway) * amp;
-        r.rotation.set(Math.sin(d.t * 0.021) * 0.10, Math.sin(d.t * 0.013) * 0.28, Math.sin(d.t * 0.017) * 0.12);
+        // חלש יותר = הסדקים בוערים חזק יותר, פועמים מהר יותר, והקובייה רועדת
+        const hurt = 1 - d.hp / d.maxHp;
+        const shake = hurt > 0.66 ? (hurt - 0.66) * 0.25 : 0;
+        r.rotation.set(Math.sin(d.t * 0.021) * 0.04 + (Math.random() - 0.5) * shake, Math.sin(d.t * 0.013) * 0.08, Math.sin(d.t * 0.017) * 0.04 + (Math.random() - 0.5) * shake);
+        if (d.flash <= 0) r.material.emissiveIntensity = 1.5 + hurt * 1.6 + Math.sin(d.t * (0.08 + hurt * 0.25)) * (0.3 + hurt * 0.6);
 
         // שלבי קרב לפי החיים שנשארו: בכל מעבר הוא מתעצבן ומפיל שני סלעים מיד.
         const frac = d.hp / d.maxHp;
@@ -6348,20 +6346,268 @@ window.addEventListener('DOMContentLoaded', () => {
         updateBossBar(d);
     }
 
-    function onBossDefeated(rock) {
+    // ==========================================================
+    // פיצוץ הבוס - רצף קולנועי בשלושה שלבים:
+    //  1. טעינה (0.75 שנ'): הבוס נעצר, רועד, מתנפח, הסדקים מלבינים מחום וקרני אור פורצות מהם.
+    //  2. פיצוץ: הבזק מסך, גל הדף כפול, כדור אש מ-30 להבות ו-160 ניצוצות. הבוס נעלם בתוך כדור האש (בלי רסיסים).
+    //  3. עשן: ענן עשן שעולה ומתפזר, גחלים נופלות.
+    // ביצועים: הכל נבנה פעם אחת כשהבוס מופיע (בלי יצירת אובייקטים בזמן הפיצוץ), טקסטורות קנבס קטנות
+    // משותפות, ניצוצות בשכבה אחת (Points), בלי אורות חדשים (רק הגברה רגעית של אור קיים).
+    // ==========================================================
+    const BOSS_GLOW = 0xff3c0c;
+    const BFX = { ready: false, active: false, t: 0, x: 0, y: 0, size: 1, ghost: null };
+    let camShake = 0;
+    function bfxCanvas(n, draw) {
+        const c = document.createElement('canvas'); c.width = c.height = n;
+        draw(c.getContext('2d'), n);
+        const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; return t;
+    }
+    function bfxInit() {
+        if (BFX.ready) return;
+        BFX.ready = true;
+        let seed = 3; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647;
+        // להבה: כתם רך עם "לשונות" רעש
+        const fireTex = bfxCanvas(128, (g, n) => {
+            for (let k = 0; k < 26; k++) {
+                const a = rnd() * 6.28, r = rnd() * n * 0.2, x = n / 2 + Math.cos(a) * r, y = n / 2 + Math.sin(a) * r, rr = n * (0.18 + rnd() * 0.2);
+                const gr = g.createRadialGradient(x, y, 0, x, y, rr);
+                gr.addColorStop(0, 'rgba(255,255,255,0.55)'); gr.addColorStop(0.5, 'rgba(255,255,255,0.22)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+                g.fillStyle = gr; g.fillRect(0, 0, n, n);
+            }
+        });
+        const smokeTex = bfxCanvas(128, (g, n) => {
+            for (let k = 0; k < 34; k++) {
+                const a = rnd() * 6.28, r = rnd() * n * 0.22, x = n / 2 + Math.cos(a) * r, y = n / 2 + Math.sin(a) * r, rr = n * (0.12 + rnd() * 0.18), v = 120 + rnd() * 80 | 0;
+                const gr = g.createRadialGradient(x, y, 0, x, y, rr);
+                gr.addColorStop(0, `rgba(${v},${v},${v},0.5)`); gr.addColorStop(1, `rgba(${v},${v},${v},0)`);
+                g.fillStyle = gr; g.fillRect(0, 0, n, n);
+            }
+        });
+        const glowTex = bfxCanvas(64, (g, n) => {
+            const gr = g.createRadialGradient(n / 2, n / 2, 0, n / 2, n / 2, n / 2);
+            gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.25, 'rgba(255,255,255,0.6)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+            g.fillStyle = gr; g.fillRect(0, 0, n, n);
+        });
+        const rayTex = bfxCanvas(128, (g, n) => {
+            const gr = g.createLinearGradient(0, 0, n, 0);
+            gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.6, 'rgba(255,255,255,0.35)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+            g.fillStyle = gr; g.beginPath(); g.moveTo(0, n * 0.42); g.lineTo(n, n * 0.49); g.lineTo(n, n * 0.51); g.lineTo(0, n * 0.58); g.fill();
+        });
+        const ringTex = bfxCanvas(256, (g, n) => {
+            const gr = g.createRadialGradient(n / 2, n / 2, n * 0.3, n / 2, n / 2, n / 2);
+            gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(0.75, 'rgba(255,255,255,0.9)'); gr.addColorStop(0.86, 'rgba(255,255,255,0.35)'); gr.addColorStop(1, 'rgba(255,255,255,0)');
+            g.fillStyle = gr; g.fillRect(0, 0, n, n);
+        });
+        const add = (tex, blending, order) => {
+            const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, transparent: true, depthWrite: false, depthTest: false, blending, fog: false }));
+            sp.renderOrder = order; sp.visible = false; sp.userData = {}; scene.add(sp); return sp;
+        };
+        // 8 להבות 'אור' (חיבור אור, הליבה הבוהקת) + 22 להבות 'גוף' (שכבות רגילות - רואים את צורת כדור האש ולא כתם לבן)
+        BFX.fire = Array.from({ length: 30 }, (_, i) => { const f = add(fireTex, i < 8 ? THREE.AdditiveBlending : THREE.NormalBlending, i < 8 ? 32 : 31); f.userData.glow = i < 8; return f; });
+        BFX.smoke = Array.from({ length: 16 }, () => add(smokeTex, THREE.NormalBlending, 30));
+        BFX.rays = Array.from({ length: 10 }, () => { const s = add(rayTex, THREE.AdditiveBlending, 33); s.center.set(0, 0.5); return s; });
+        BFX.rings = [add(ringTex, THREE.AdditiveBlending, 34), add(ringTex, THREE.AdditiveBlending, 34)];
+        BFX.core = add(glowTex, THREE.AdditiveBlending, 35);
+        // ניצוצות: 160 נקודות בשכבה אחת
+        const N = 160;
+        BFX.sp = { n: N, pos: new Float32Array(N * 3), col: new Float32Array(N * 3), vel: new Float32Array(N * 3), life: new Float32Array(N), max: new Float32Array(N) };
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.BufferAttribute(BFX.sp.pos, 3));
+        geo.setAttribute('color', new THREE.BufferAttribute(BFX.sp.col, 3));
+        BFX.sparks = new THREE.Points(geo, new THREE.PointsMaterial({ size: 0.22, map: glowTex, vertexColors: true, transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending, fog: false }));
+        BFX.sparks.frustumCulled = false; BFX.sparks.renderOrder = 36; BFX.sparks.visible = false; scene.add(BFX.sparks);
+        BFX.flash = document.createElement('div');
+        Object.assign(BFX.flash.style, { position: 'fixed', inset: '0', pointerEvents: 'none', zIndex: '6', opacity: '0',
+            background: 'radial-gradient(circle at 50% 35%, rgba(255,250,230,1) 0%, rgba(255,190,90,0.85) 35%, rgba(255,110,30,0.4) 70%, rgba(255,80,20,0) 100%)' });
+        document.body.appendChild(BFX.flash);
+        // קומפילציה מראש: כל החומרים נבנים עכשיו, כדי שלא תהיה קפיצה ברגע הפיצוץ
+        const all = [...BFX.fire, ...BFX.smoke, ...BFX.rays, ...BFX.rings, BFX.core, BFX.sparks];
+        all.forEach(o => { o.visible = true; });
+        try { renderer.compile(scene, camera); } catch (e) { /* ignore */ }
+        all.forEach(o => { o.visible = false; });
+    }
+    function bfxReset() {
+        if (!BFX.ready) return;
+        BFX.active = false;
+        [...BFX.fire, ...BFX.smoke, ...BFX.rays, ...BFX.rings, BFX.core, BFX.sparks].forEach(o => { o.visible = false; });
+        if (BFX.ghost) { scene.remove(BFX.ghost); BFX.ghost.geometry.dispose(); BFX.ghost.material.dispose(); BFX.ghost = null; }
+        BFX.flash.style.opacity = '0';
+        if (BFX.hemiBase != null) { hemiLight.intensity = BFX.hemiBase; BFX.hemiBase = null; }
+        camShake = 0;
+    }
+    function bfxStart(rock) {
+        bfxInit();
+        bfxReset();
         const d = rock.userData;
+        // הגוף של הבוס עובר ל"רוח" שממשיכה לחיות בשלב הטעינה (removeRock לא ימחק אותו)
+        const ghost = new THREE.Mesh(rock.geometry, rock.material);
+        ghost.position.copy(rock.position); ghost.quaternion.copy(rock.quaternion);
+        ghost.castShadow = true;
+        rock.geometry = null; rock.material = null;
+        scene.add(ghost);
+        Object.assign(BFX, { active: true, t: 0, x: rock.position.x, y: rock.position.y, size: d.size, ghost, base: rock.position.clone(), rewarded: false });
+        BFX.rays.forEach((r, i) => { r.material.rotation = (i / BFX.rays.length) * 6.28 + Math.random() * 0.5; r.userData.spin = (Math.random() - 0.5) * 0.01; r.userData.len = 0.6 + Math.random() * 0.7; r.material.color.setHex(i % 2 ? 0xffd890 : 0xff8a3a); });
+        BFX.hemiBase = hemiLight.intensity;
+    }
+    function bfxSpark(i, x, y, z, speed, up, life, hot) {
+        const s = BFX.sp, a = Math.random() * 6.28, b = (Math.random() - 0.5) * 2;
+        s.pos[i * 3] = x; s.pos[i * 3 + 1] = y; s.pos[i * 3 + 2] = z;
+        s.vel[i * 3] = Math.cos(a) * speed; s.vel[i * 3 + 1] = Math.sin(a) * speed + up; s.vel[i * 3 + 2] = b * speed * 0.5;
+        s.life[i] = s.max[i] = life; s.hot = hot;
+    }
+    function bfxDetonate() {
+        const { x, y, size, ghost } = BFX;
+        // הבוס נעלם בתוך כדור האש (בלי רסיסים)
+        scene.remove(ghost); ghost.geometry.dispose(); ghost.material.dispose(); BFX.ghost = null;
+        // 2) כדור אש
+        BFX.fire.forEach((f, i) => {
+            const a = Math.random() * 6.28, sp = 0.05 + Math.random() * 0.13, u = f.userData;
+            f.position.set(x + Math.cos(a) * size * 0.2, y + Math.sin(a) * size * 0.2, 0.8);
+            u.vx = Math.cos(a) * sp; u.vy = Math.sin(a) * sp + 0.03; u.life = u.max = (u.glow ? 22 : 40) + Math.random() * 24; u.s0 = size * (0.6 + Math.random() * 0.5); u.s1 = size * (u.glow ? 1.3 : 1.4 + Math.random() * 1.1);
+            f.material.rotation = Math.random() * 6.28; u.rot = (Math.random() - 0.5) * 0.06; u.delay = i < 12 ? 0 : Math.floor(Math.random() * 8);
+            f.visible = false;
+        });
+        // 3) גלי הדף + ליבה
+        BFX.rings.forEach((r, i) => { r.position.set(x, y, 0.9); r.userData = { life: 26 + i * 8, max: 26 + i * 8, delay: i * 5, R: size * (4.2 + i * 1.6) }; r.material.color.setHex(i ? 0xff9a40 : 0xfff2d0); r.visible = false; });
+        BFX.core.position.set(x, y, 1); BFX.core.userData = { life: 22, max: 22 }; BFX.core.visible = true; BFX.core.material.color.setHex(0xfff6e0);
+        // 4) ניצוצות
+        for (let i = 0; i < BFX.sp.n; i++) bfxSpark(i, x, y, 0.8, 0.08 + Math.random() * 0.28, 0.05, 40 + Math.random() * 50);
+        BFX.sparks.visible = true;
+        // 5) עשן (נכנס מעט אחרי האש)
+        BFX.smoke.forEach(s => {
+            const a = Math.random() * 6.28, r = Math.random() * size * 0.9, u = s.userData;
+            s.position.set(x + Math.cos(a) * r, y + Math.sin(a) * r * 0.7, 0.6);
+            u.vx = Math.cos(a) * 0.02; u.vy = 0.012 + Math.random() * 0.02; u.delay = 10 + Math.floor(Math.random() * 14); u.life = u.max = 110 + Math.random() * 60;
+            u.s0 = size * 1.2; u.s1 = size * (3 + Math.random() * 1.5); s.material.rotation = Math.random() * 6.28; u.rot = (Math.random() - 0.5) * 0.012;
+            s.visible = false;
+        });
+        // 6) מסך, אור, מצלמה
+        BFX.flash.style.transition = 'none'; BFX.flash.style.opacity = '0.95';
+        requestAnimationFrame(() => { BFX.flash.style.transition = 'opacity 0.55s ease-out'; BFX.flash.style.opacity = '0'; });
+        hemiLight.intensity = BFX.hemiBase + 1.0;
+        camShake = 1.7;
+        bossReward(x, y, size);
+    }
+    function updateBossFx() {
+        camShake = Math.max(0, camShake - 0.04);
+        if (!BFX.active) return;
+        BFX.t++;
+        const t = BFX.t, CHARGE = 46;
+        if (t <= CHARGE && BFX.ghost) {
+            // שלב 1: טעינה
+            const k = t / CHARGE, g = BFX.ghost, m = g.material;
+            const shake = BFX.size * (0.02 + k * k * 0.12);
+            g.position.set(BFX.base.x + (Math.random() - 0.5) * shake, BFX.base.y + (Math.random() - 0.5) * shake, BFX.base.z);
+            g.scale.setScalar(1 + k * k * 0.14 + Math.sin(t * 0.9) * 0.015 * k);
+            m.emissiveIntensity = 2 + k * 9; m.emissive.setHex(BOSS_GLOW).lerp(new THREE.Color(0xfff0c0), k * 0.8);
+            m.color.setHex(0xb8a48e).multiplyScalar(1 - k * 0.5);
+            BFX.rays.forEach((r, i) => {
+                const on = k > i / BFX.rays.length * 0.7;
+                r.visible = on;
+                if (!on) return;
+                r.position.copy(g.position).setZ(1.2);
+                r.material.rotation += r.userData.spin;
+                const L = BFX.size * (1.2 + k * 4.5) * r.userData.len;
+                r.scale.set(L, BFX.size * (0.35 + k * 0.5), 1);
+                r.material.opacity = 0.35 + k * 0.65;
+            });
+            BFX.core.visible = true; BFX.core.position.copy(g.position).setZ(1.1);
+            BFX.core.scale.setScalar(BFX.size * (0.8 + k * k * 2.2)); BFX.core.material.opacity = 0.2 + k * 0.5; BFX.core.material.color.setHex(0xffc070);
+            camShake = Math.max(camShake, 0.25 + k * 0.6);
+            hemiLight.intensity = BFX.hemiBase + k * 0.8;
+            if (t % 3 === 0) { const i = (t * 7) % BFX.sp.n; bfxSpark(i, g.position.x, g.position.y, 0.8, 0.05 + Math.random() * 0.08, 0.03, 30); BFX.sparks.visible = true; }
+            if (t === CHARGE) { BFX.rays.forEach(r => { r.visible = false; }); bfxDetonate(); }
+        }
+        if (t > CHARGE) {
+            const td = t - CHARGE;
+            hemiLight.intensity += (BFX.hemiBase - hemiLight.intensity) * 0.08;
+            // ליבה
+            const c = BFX.core.userData;
+            if (c.life > 0) { c.life--; const k = c.life / c.max; BFX.core.scale.setScalar(BFX.size * (2.0 + (1 - k) * 1.6)); BFX.core.material.opacity = k * k * 0.35; BFX.core.visible = true; }
+            else BFX.core.visible = false;
+            // אש: לבן -> צהוב -> כתום -> אדום כהה, מתרחבת ומאטה
+            BFX.fire.forEach(f => {
+                const u = f.userData;
+                if (u.delay > 0) { u.delay--; return; }
+                if (u.life <= 0) { f.visible = false; return; }
+                u.life--; f.visible = true;
+                const k = 1 - u.life / u.max;
+                u.vx *= 0.93; u.vy = u.vy * 0.93 + 0.0025;
+                f.position.x += u.vx; f.position.y += u.vy; f.material.rotation += u.rot;
+                f.scale.setScalar(u.s0 + (u.s1 - u.s0) * (1 - Math.pow(1 - k, 3)));
+                const col = f.material.color;
+                // צבע לפי גיל הלהבה: צהוב-לבן -> כתום -> אדום עמוק. שקיפות נמוכה כדי שהשכבות לא יתלבנו לכתם אחד
+                if (u.glow) {
+                    if (k < 0.15) col.setRGB(1, 0.9, 0.6); else col.setRGB(1, 0.75 - k * 0.5, 0.3 - k * 0.3);
+                } else if (k < 0.18) col.setRGB(1, 0.62, 0.16);                                          // כתום בוהק
+                else if (k < 0.5) col.setRGB(1 - (k - 0.18) * 0.6, 0.62 - (k - 0.18) * 1.3, 0.16 - (k - 0.18) * 0.4);   // -> אדום
+                else col.setRGB(0.8 - (k - 0.5) * 1.1, 0.2 - (k - 0.5) * 0.3, 0.03 + (k - 0.5) * 0.1);   // -> אדום כהה/עשן
+                const peak = u.glow ? 0.32 : 0.9;
+                f.material.opacity = (k < 0.12 ? peak : peak * (1 - (k - 0.12) / 0.88));
+            });
+            // גלי הדף
+            BFX.rings.forEach(r => {
+                const u = r.userData;
+                if (u.delay > 0) { u.delay--; return; }
+                if (u.life <= 0) { r.visible = false; return; }
+                u.life--; r.visible = true;
+                const k = 1 - u.life / u.max;
+                r.scale.setScalar(BFX.size + u.R * (1 - Math.pow(1 - k, 2.5)));
+                r.material.opacity = (1 - k) * 0.9;
+            });
+            // עשן
+            BFX.smoke.forEach(s => {
+                const u = s.userData;
+                if (u.delay > 0) { u.delay--; return; }
+                if (u.life <= 0) { s.visible = false; return; }
+                u.life--; s.visible = true;
+                const k = 1 - u.life / u.max;
+                s.position.x += u.vx; s.position.y += u.vy; u.vx *= 0.985; s.material.rotation += u.rot;
+                s.scale.setScalar(u.s0 + (u.s1 - u.s0) * Math.sqrt(k));
+                const dark = 0.16 + k * 0.22;
+                s.material.color.setRGB(dark * 1.1, dark, dark * 0.9);
+                s.material.opacity = Math.min(1, k * 5) * (1 - k) * 0.95;
+            });
+            // ניצוצות וגחלים
+            const s = BFX.sp; let any = false;
+            for (let i = 0; i < s.n; i++) {
+                if (s.life[i] <= 0) { s.col[i * 3] = s.col[i * 3 + 1] = s.col[i * 3 + 2] = 0; continue; }
+                any = true; s.life[i]--;
+                s.vel[i * 3] *= 0.975; s.vel[i * 3 + 1] = s.vel[i * 3 + 1] * 0.975 - 0.006; s.vel[i * 3 + 2] *= 0.975;
+                s.pos[i * 3] += s.vel[i * 3]; s.pos[i * 3 + 1] += s.vel[i * 3 + 1]; s.pos[i * 3 + 2] += s.vel[i * 3 + 2];
+                if (s.pos[i * 3 + 1] < 0.05) { s.pos[i * 3 + 1] = 0.05; s.vel[i * 3 + 1] *= -0.3; }
+                const k = s.life[i] / s.max[i];
+                s.col[i * 3] = k * 1.0 + 0.2 * k; s.col[i * 3 + 1] = k * k * 0.85; s.col[i * 3 + 2] = k * k * k * 0.5;
+            }
+            BFX.sparks.geometry.attributes.position.needsUpdate = true; BFX.sparks.geometry.attributes.color.needsUpdate = true;
+            BFX.sparks.visible = any;
+            if (td > 220) bfxReset();
+        } else {
+            // בשלב הטעינה הניצוצות כבר זזים
+            const s = BFX.sp;
+            for (let i = 0; i < s.n; i++) {
+                if (s.life[i] <= 0) { s.col[i * 3] = s.col[i * 3 + 1] = s.col[i * 3 + 2] = 0; continue; }
+                s.life[i]--; s.vel[i * 3 + 1] -= 0.004;
+                s.pos[i * 3] += s.vel[i * 3]; s.pos[i * 3 + 1] += s.vel[i * 3 + 1];
+                const k = s.life[i] / s.max[i]; s.col[i * 3] = k; s.col[i * 3 + 1] = k * 0.75; s.col[i * 3 + 2] = k * 0.3;
+            }
+            BFX.sparks.geometry.attributes.position.needsUpdate = true; BFX.sparks.geometry.attributes.color.needsUpdate = true;
+        }
+    }
+
+    function onBossDefeated(rock) {
+        bfxStart(rock);   // הפרס (מטבעות, ניקוד, כיתוב) ניתן ברגע הפיצוץ, אחרי שלב הטעינה
+        if (bossUi) bossUi.bar.classList.remove('on');
+        bossRock = null;
+    }
+    function bossReward(x, y, size) {
+        const d = { size };
+        const rock = { position: { x, y } };
         const n = Math.min(30, 12 + level * 2);
         for (let i = 0; i < n; i++) {
             spawnCoin(
                 rock.position.x + (Math.random() - 0.5) * d.size * 1.6,
                 rock.position.y + (Math.random() - 0.5) * d.size
-            );
-        }
-        for (let i = 0; i < 6; i++) {
-            spawnImpactBurst(
-                rock.position.x + (Math.random() - 0.5) * d.size * 1.4,
-                rock.position.y + (Math.random() - 0.5) * d.size,
-                0
             );
         }
         score += 150 + level * 20;
@@ -7850,6 +8096,7 @@ window.addEventListener('DOMContentLoaded', () => {
 
         updateEffects();
         updateWeaponFx();
+        updateBossFx();
         startNextWave();
 
         // מצלמת 3D דינמית: זום אאוט (יותר חלל נסיעה) + מעקב אחרי התותח
@@ -7877,6 +8124,7 @@ window.addEventListener('DOMContentLoaded', () => {
             camera.position.set(cannonX, 5.4, 12.5);
             camera.lookAt(cannonX, 1.8, 0);
         } else {
+            if (camShake > 0) { const k = camShake * camShake * 0.35; camera.position.x += (Math.random() - 0.5) * k; camera.position.y += (Math.random() - 0.5) * k; }
             camera.lookAt(lookX, lookY, lookZ);
         }
         if (mapUsesWallpaper) { camera.updateMatrixWorld(); panWallpaper(); }
