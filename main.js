@@ -7625,7 +7625,7 @@ window.addEventListener('DOMContentLoaded', () => {
     // ==========================================
     // 11. לולאת המשחק
     // ==========================================
-    let idleFlip = false;
+    let idleShadowsDone = false, idleFrame = 0;
 
     let resChecked = (window.devicePixelRatio || 1) <= 1.5, resLast = 0, resAcc = 0, resFrames = 0, resWarm = 0;
 
@@ -7634,12 +7634,17 @@ window.addEventListener('DOMContentLoaded', () => {
         if (!isPaused) updateSkyTraffic(time);
 
         if (!isGameStarted || isPaused || isGameOver || awaitingStart) {
-            // מסכי המתנה (תפריט / השהיה / סיום / לפני גל): מציירים 30fps. חוסך סוללה וחום, ולא פוגע במשחק.
-            idleFlip = !idleFlip;
-            if (idleFlip) renderer.render(scene, camera);
+            // מסכי המתנה (תפריט / השהיה / סיום / לפני לחיצה): מציירים כל פריים (דילוג על פריימים גורם
+            // בחלק מהטלפונים להבהוב - המסך מציג לסירוגין פריים ישן). כדי שזה יישאר זול: מפת הצללים מחושבת
+            // פעם אחת בכניסה למצב ההמתנה ומוקפאת (שום דבר לא זז), וכך כל פריים כמעט חצי מעלות פריים רגיל.
+            renderer.shadowMap.autoUpdate = false;
+            // רענון כל 20 פריימים: אם משהו השתנה בתפריט (החלפת תותח, מודל שנטען) גם הצל מתעדכן
+            if (!idleShadowsDone || ++idleFrame % 20 === 0) { renderer.shadowMap.needsUpdate = true; idleShadowsDone = true; }
+            renderer.render(scene, camera);
             resLast = 0;
             return;
         }
+        if (idleShadowsDone) { idleShadowsDone = false; renderer.shadowMap.autoUpdate = true; }
 
         // בדיקת רזולוציה: 5 שניות משחק ראשונות. מתחת ל-45 פריימים בשנייה ברזולוציה גבוהה -> יורדים ל-1.5 לתמיד.
         if (!resChecked) {
