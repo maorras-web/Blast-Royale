@@ -6184,7 +6184,7 @@ window.addEventListener('DOMContentLoaded', () => {
         d.t = 0;
         d.intro = 0;                                   // 0..1: ירידה מלמעלה המסך
         d.startY = r.position.y;
-        d.hoverY = 0.2 + (topY - 0.2) * 0.54;          // קוביית הבוס גבוהה יותר מהסלע הישן: קצת נמוך יותר כדי לא להיכנס מתחת לפס החיים          // גובה הריחוף (מתחת לכרטיסי המידע)
+        d.hoverY = 0.2 + (topY - 0.2) * 0.46;          // קוביית הבוס גבוהה יותר מהסלע הישן: קצת נמוך יותר כדי לא להיכנס מתחת לפס החיים          // גובה הריחוף (מתחת לכרטיסי המידע)
         d.sway = 0;
         d.phase = 0;
         d.dropT = 90;
@@ -7083,12 +7083,12 @@ window.addEventListener('DOMContentLoaded', () => {
     pauseOverlay.className = 'pz-overlay';
     pauseOverlay.innerHTML = `
         <div class="pz-box">
-            <h2>⏸ Paused</h2>
+            <h2>Paused</h2>
             <p>Score: <b id="pz-score">0</b></p>
             <button class="pz-act" data-act="resume">▶ Resume</button>
             <button class="pz-act alt" data-act="restart">↻ Restart</button>
-            <button class="pz-act alt" data-act="settings">⚙ Settings</button>
-            <button class="pz-act alt" data-act="menu">🏠 Menu</button>
+            <button class="pz-act alt" data-act="settings">Settings</button>
+            <button class="pz-act alt" data-act="menu">Menu</button>
         </div>`;
     document.body.appendChild(pauseOverlay);
 
@@ -7097,7 +7097,7 @@ window.addEventListener('DOMContentLoaded', () => {
     settingsOverlay.className = 'pz-overlay pz-settings';
     settingsOverlay.innerHTML = `
         <div class="pz-box">
-            <h2>⚙ Settings</h2>
+            <h2>Settings</h2>
             <div class="pz-set-row">
                 <div class="pz-set-head"><span>Cannon sensitivity</span><b id="pz-sens-val">1.00x</b></div>
                 <input id="pz-sens" class="pz-range" type="range" min="${MOVE_SENS_MIN}" max="${MOVE_SENS_MAX}" step="0.05" value="1">
@@ -7147,7 +7147,7 @@ window.addEventListener('DOMContentLoaded', () => {
     gameOverOverlay.className = 'pz-overlay';
     gameOverOverlay.innerHTML = `
         <div class="pz-box">
-            <h2>💥 Game Over</h2>
+            <h2>Game Over</h2>
             <p>Score: <b data-go="score">0</b></p>
             <p>Best: <b data-go="best">0</b></p>
             <p data-go="record" style="display:none;color:#ffd24a;font-weight:800">🏆 New best!</p>
@@ -7160,7 +7160,7 @@ window.addEventListener('DOMContentLoaded', () => {
             <div class="go-card" data-go="goal"></div>
             <div class="go-card" data-go="mission"></div>
             <button class="pz-act" data-act="again">↻ Play again</button>
-            <button class="pz-act alt" data-act="menu">🏠 Menu</button>
+            <button class="pz-act alt" data-act="menu">Menu</button>
         </div>`;
     document.body.appendChild(gameOverOverlay);
 
@@ -7495,7 +7495,7 @@ window.addEventListener('DOMContentLoaded', () => {
             missionEl.innerHTML = `<div class="go-top"><span>MISSION</span><b>All done today ✓</b></div><div class="go-sub">New missions tomorrow</div>`;
         }
         const menuBtn = gameOverOverlay.querySelector('[data-act="menu"]');
-        if (menuBtn) menuBtn.textContent = (ready || can) ? '🏠 Menu 🎁' : '🏠 Menu';
+        if (menuBtn) menuBtn.textContent = (ready || can) ? 'Menu 🎁' : 'Menu';
     }
 
     // ---- אתחול ושמירה ----

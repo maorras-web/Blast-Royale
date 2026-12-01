@@ -1125,3 +1125,304 @@ canvas {
         width: 50px;
     }
 }
+
+/* ==========================================================
+   ערכת עיצוב "בזלת וזהב" (מצרים העתיקה) - לכל המסכים
+   לוחות אבן כהה עם מסגרת זהב כפולה, כפתורי מטיל זהב, טורקיז לבחירה.
+   חינם בביצועים: רק צבעים ומעברי צבע קבועים. בלי טשטוש (backdrop-filter) - שהוסר גם מהמסכים הקיימים.
+   ========================================================== */
+:root {
+    --gold: #e8b83a; --gold-hi: #ffe48a; --gold-dk: #7a5412; --gold-ink: #3a2406;
+    --basalt: #1c1712; --basalt-2: #2b241c; --stone-line: rgba(232,184,58,.45);
+    --turq: #2fc4b0; --turq-dk: #136e63; --carnelian: #d4472c;
+    --tablet-bg: linear-gradient(180deg, #2f271f 0%, #1d1813 55%, #15110d 100%);
+    --tablet-frame: inset 0 0 0 3px #15110d, inset 0 0 0 4px rgba(232,184,58,.42), inset 0 1px 0 5px rgba(255,236,170,.06);
+}
+.modal-overlay, #splash-screen .splash-sheet, .ui-card { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+
+/* ---- כותרות ומספרים בגופן מצרי-קלאסי ---- */
+html body #splash-screen .shop-section-title,
+html body .inv-title, html body .inv-sec-title, html body .pz-box h2, html body #boss-banner, html body #boss-bar .bb-label, html body .lv-hint {
+    font-family: 'Cinzel', Georgia, 'Times New Roman', serif;
+}
+
+/* ---- לוח אבן (מסך פתיחה, השהיה, סיום, פרטי פריט) ---- */
+html body #splash-screen .splash-sheet,
+html body .pz-box,
+html body .inv-panel {
+    background: var(--tablet-bg);
+    border: 2px solid #b8862f;
+    border-radius: 18px;
+    box-shadow: var(--tablet-frame), 0 14px 30px rgba(0,0,0,.55);
+}
+/* קישוט: קו זהב עם יהלום באמצע בראש הלוח */
+html body .pz-box { position: relative; overflow: visible; }
+html body .pz-box::before {
+    content: ''; position: absolute; left: 50%; top: -9px; width: 16px; height: 16px; transform: translateX(-50%) rotate(45deg);
+    background: linear-gradient(135deg, var(--gold-hi), var(--gold) 55%, var(--gold-dk)); border: 2px solid #15110d; border-radius: 3px;
+    box-shadow: 0 0 0 1px #b8862f;
+}
+
+/* ---- שורת המטבעות/השיא במסך הפתיחה ---- */
+html body #splash-screen .head-stat {
+    background: linear-gradient(180deg, #14100c, #241e17);
+    border: 1px solid rgba(232,184,58,.35);
+    border-radius: 12px;
+    box-shadow: inset 0 2px 4px rgba(0,0,0,.6);
+}
+html body #splash-screen .head-label { color: #cdb98a; font-weight: 700; }
+
+/* ---- כותרות אזורים: זהב עם קווים ויהלום ---- */
+html body #splash-screen .shop-section-title { color: var(--gold); font-weight: 900; letter-spacing: .22em; font-size: 12px; }
+html body #splash-screen .shop-section-title::before {
+    content: ''; flex: none; width: 7px; height: 7px; transform: rotate(45deg); background: var(--gold); margin-right: 2px;
+}
+html body #splash-screen .shop-section-title::after { background: linear-gradient(90deg, rgba(232,184,58,.6), rgba(232,184,58,0)); }
+
+/* ---- כרטיסים (משימות, שדרוגים, מפה) ---- */
+html body .msn-row,
+html body #splash-screen .upgrade-item,
+html body #splash-screen .map-card {
+    background: linear-gradient(180deg, #2a231b, #1e1914);
+    border: 1px solid rgba(232,184,58,.22);
+    border-radius: 12px;
+    box-shadow: inset 0 1px 0 rgba(255,236,170,.06), 0 2px 0 rgba(0,0,0,.35);
+}
+html body .msn-ico { background: #14100c; border: 1px solid rgba(232,184,58,.25); border-radius: 10px; }
+html body .msn-text { color: #f3e6c8; }
+html body .msn-bar { background: #120e0a; border: 1px solid rgba(232,184,58,.18); }
+html body .msn-bar i { background: linear-gradient(90deg, #b5821f, var(--gold-hi)); }
+html body .msn-state { color: var(--gold-hi); background: rgba(232,184,58,.10); border-color: rgba(232,184,58,.4); }
+html body .msn-row.ready { border-color: var(--gold); box-shadow: 0 0 0 1px rgba(232,184,58,.3), 0 0 14px rgba(232,184,58,.25); }
+html body #splash-screen .map-card.selected { border-color: var(--turq); background: linear-gradient(180deg, #17332f, #12231f); box-shadow: 0 0 0 1px rgba(47,196,176,.35); }
+html body #splash-screen .map-card.selected .map-action { color: #7ff0df; background: rgba(47,196,176,.14); border-color: rgba(47,196,176,.5); }
+
+/* ---- כפתורים: מטיל זהב (ראשי) ואבן עם מסגרת זהב (משני) ---- */
+html body #splash-screen #start-btn,
+html body .pz-act,
+html body .msn-claim,
+html body .inv-action.equip {
+    background: linear-gradient(180deg, #fff0b0 0%, var(--gold-hi) 18%, var(--gold) 55%, #b07a1c 100%);
+    color: var(--gold-ink);
+    border: 2px solid var(--gold-dk);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.75), inset 0 -3px 0 rgba(122,84,18,.35), 0 4px 0 #4a3209, 0 8px 14px rgba(0,0,0,.4);
+    text-shadow: 0 1px 0 rgba(255,240,190,.7);
+    font-family: 'Cinzel', Georgia, serif;
+    font-weight: 900;
+    letter-spacing: .12em;
+}
+html body #splash-screen #start-btn { border-radius: 14px; font-size: 19px; }
+html body #splash-screen #start-btn:active, html body .pz-act:active { transform: translateY(3px); box-shadow: inset 0 1px 0 rgba(255,255,255,.75), 0 1px 0 #4a3209; }
+html body .pz-act { border-radius: 12px; font-size: 17px; }
+html body .pz-act.alt,
+html body #splash-screen .inv-open {
+    background: linear-gradient(180deg, #2c251d, #1a1511);
+    color: var(--gold-hi);
+    border: 2px solid rgba(232,184,58,.55);
+    box-shadow: inset 0 1px 0 rgba(255,236,170,.08), 0 3px 0 rgba(0,0,0,.45);
+    text-shadow: 0 1px 2px #000;
+}
+html body #splash-screen .inv-open { font-family: 'Cinzel', Georgia, serif; border-radius: 14px; }
+
+/* ---- השהיה וסיום ---- */
+html body .pz-overlay { background: radial-gradient(120% 80% at 50% 40%, rgba(20,14,8,.62), rgba(6,4,2,.86)); }
+html body .pz-box { padding: 24px 18px 20px; }
+html body .pz-box h2 {
+    font-size: 30px; letter-spacing: .08em;
+    background: linear-gradient(180deg, #fff3c4, var(--gold) 60%, #b07a1c); -webkit-background-clip: text; background-clip: text;
+    -webkit-text-fill-color: transparent; color: transparent; filter: drop-shadow(0 2px 0 rgba(0,0,0,.6));
+}
+html body .pz-box p { color: #e9dcbc; }
+html body .pz-box p b { color: var(--gold-hi); }
+html body .go-stats > div { background: #14100c; border: 1px solid rgba(232,184,58,.25); box-shadow: inset 0 2px 4px rgba(0,0,0,.5); }
+html body .go-stats span { color: #b9a77d; }
+html body .go-stats b { color: var(--gold-hi); }
+html body .go-card { background: #16120e; border-color: rgba(232,184,58,.22); }
+html body .pz-btn {
+    border: 2px solid var(--gold); background: radial-gradient(circle at 50% 35%, #3a3026, #17120e);
+    color: var(--gold-hi); box-shadow: 0 0 0 2px #15110d, 0 3px 6px rgba(0,0,0,.5);
+}
+
+/* ---- Inventory ---- */
+html body .inv-screen { background: radial-gradient(120% 70% at 50% 0%, #3a2f22 0%, #1b1611 55%, #0d0b08 100%); }
+html body .inv-top { border-bottom: 1px solid rgba(232,184,58,.35); box-shadow: 0 1px 0 #0d0b08; }
+html body .inv-title {
+    background: linear-gradient(180deg, #fff3c4, var(--gold) 60%, #b07a1c); -webkit-background-clip: text; background-clip: text;
+    -webkit-text-fill-color: transparent; color: transparent;
+}
+html body .inv-back { border-color: var(--gold); background: #1d1813; color: var(--gold-hi); }
+html body .inv-coins { background: #14100c; border: 1px solid rgba(232,184,58,.35); color: var(--gold-hi); }
+html body .inv-sec-title {
+    background: linear-gradient(90deg, rgba(232,184,58,.22), rgba(232,184,58,0)); border-left: 3px solid var(--gold);
+    border-radius: 4px; color: var(--gold-hi); letter-spacing: .25em;
+}
+html body .inv-card {
+    background: linear-gradient(180deg, #2c251d, #1a1511); border: 1px solid rgba(232,184,58,.28); border-radius: 12px;
+    box-shadow: inset 0 0 0 2px #15110d, inset 0 0 0 3px rgba(232,184,58,.16), 0 3px 0 rgba(0,0,0,.45);
+}
+html body .inv-card.equipped { border-color: var(--turq); box-shadow: inset 0 0 0 2px #0e1f1c, inset 0 0 0 3px rgba(47,196,176,.4), 0 0 12px rgba(47,196,176,.3), 0 3px 0 rgba(0,0,0,.45); }
+html body .inv-check { background: var(--turq); border-color: #c8fff6; }
+html body .inv-price { background: #0f0c09; border-color: rgba(232,184,58,.6); color: var(--gold-hi); }
+html body .inv-detail { background: rgba(8,6,3,.78); }
+html body .inv-x { background: #2a2119; border: 2px solid var(--gold); color: var(--gold-hi); }
+html body .inv-dtag { color: var(--gold); }
+html body .inv-bar i { background: #120e0a; }
+html body .inv-bar i.on { background: linear-gradient(var(--gold-hi), #b07a1c); }
+html body .inv-action.buy { background: linear-gradient(180deg, #7ff0df, var(--turq) 55%, #178a7c); border-color: var(--turq-dk); box-shadow: inset 0 1px 0 rgba(255,255,255,.6), 0 4px 0 #0c4a42; color: #062a25; text-shadow: 0 1px 0 rgba(255,255,255,.5); }
+
+/* ---- בוס ---- */
+html body #boss-bar .bb-label { color: var(--gold-hi); letter-spacing: .4em; text-shadow: 0 1px 2px #000; }
+html body #boss-bar .bb-track {
+    height: 14px; border-radius: 4px; background: #120e0a; border: 2px solid #b8862f;
+    box-shadow: 0 0 0 2px #15110d, inset 0 2px 3px rgba(0,0,0,.8);
+}
+html body #boss-bar .bb-fill { background: linear-gradient(180deg, #ff8a5a, var(--carnelian) 55%, #8f2412); }
+html body #boss-banner {
+    background: linear-gradient(180deg, #fff3c4, var(--gold) 55%, #b07a1c); -webkit-background-clip: text; background-clip: text;
+    -webkit-text-fill-color: transparent; color: transparent; filter: drop-shadow(0 3px 0 rgba(0,0,0,.65)); letter-spacing: .14em;
+}
+
+/* ---- Level Up ---- */
+html body .lv-wrap {
+    background: var(--tablet-bg); border: 2px solid #b8862f; border-radius: 18px;
+    box-shadow: var(--tablet-frame), 0 6px 0 rgba(0,0,0,.35), 0 12px 22px rgba(0,0,0,.45);
+}
+html body .lv-wrap::after { border-radius: 22px; box-shadow: 0 0 20px 2px rgba(232,184,58,.35); }
+html body .lv-btn {
+    border: 2px solid var(--turq-dk); border-radius: 13px;
+    background: linear-gradient(180deg, #8ff5e6 0%, var(--turq) 48%, #168a7b 100%);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.7), inset 0 -4px 0 rgba(0,0,0,.16), 0 4px 0 #0c4a42, 0 8px 12px rgba(0,0,0,.4);
+}
+html body .lv-top { color: #063a33; }
+html body .lv-price { text-shadow: 0 2px 0 #0c4a42; }
+html body .lv-hint {
+    font-size: 26px; letter-spacing: .25em;
+    background: linear-gradient(180deg, #ffffff, #ffe9a8 45%, var(--gold) 100%); -webkit-background-clip: text; background-clip: text;
+    -webkit-text-fill-color: transparent; color: transparent; text-shadow: none; filter: drop-shadow(0 2px 0 rgba(0,0,0,.7));
+}
+
+
+/* ==========================================================
+   פס מידע עליון (HUD) - פשוט ונקי
+   מימין ומשמאל "כמוסות" כהות שקופות למחצה; הניקוד גדול באמצע ומתחתיו השלב.
+   חינם בביצועים: בלי טשטוש, בלי תמונות, בלי אנימציות.
+   ========================================================== */
+html body #ui-container {
+    top: calc(env(safe-area-inset-top, 0px) + 10px);
+    width: min(94vw, 480px);
+    padding: 0;
+    background: none;
+    border: 0;
+    box-shadow: none;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    grid-template-areas: "coins level hp" "score score score";
+    align-items: center;
+    column-gap: 10px;
+    row-gap: 4px;
+    font-family: 'Rubik', system-ui, sans-serif;
+}
+html body #ui-container::after, html body #ui-container .ui-card::before, html body #hp-container::before { display: none !important; content: none !important; }
+html body #ui-container .ui-card {
+    all: unset;
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    font-family: 'Rubik', system-ui, sans-serif;
+    pointer-events: none;
+}
+html body #ui-container .ui-title { all: unset; font-family: 'Rubik', system-ui, sans-serif; }
+html body #ui-container .ui-value { all: unset; font-family: 'Rubik', system-ui, sans-serif; font-variant-numeric: tabular-nums; }
+html body #ui-container .ui-card:not(:nth-child(3)) .ui-title::after, html body #ui-container .ui-card:not(:nth-child(3)) .ui-title::before { content: none !important; }
+
+/* כמוסה כהה */
+html body #ui-container .ui-card:nth-child(2),
+html body #ui-container #hp-container {
+    height: 34px;
+    padding: 0 12px 0 8px;
+    border-radius: 999px;
+    background: rgba(12, 10, 9, .58);
+    border: 1px solid rgba(255, 255, 255, .14);
+    box-shadow: 0 2px 6px rgba(0, 0, 0, .25);
+}
+
+/* מטבעות (שמאל) */
+html body #ui-container .ui-card:nth-child(2) { grid-area: coins; justify-self: start; gap: 7px; }
+html body #ui-container .ui-card:nth-child(2) .ui-title {
+    width: 20px; height: 20px; border-radius: 50%; font-size: 0; flex: none;
+    background: radial-gradient(circle at 38% 32%, #fff3b0 0 18%, #ffd23f 40%, #e09a12 75%, #a86a05 100%);
+    box-shadow: inset 0 0 0 1.5px rgba(120, 70, 0, .55);
+}
+html body #ui-container .ui-card:nth-child(2) .ui-value { font-size: 16px; font-weight: 800; color: #fff; }
+
+/* ניקוד (מרכז, גדול) */
+html body #ui-container .ui-card:nth-child(1) { grid-area: score; justify-self: center; }
+html body #ui-container .ui-card:nth-child(1) .ui-title { display: none; }
+html body #ui-container .ui-card:nth-child(1) .ui-value {
+    font-size: 30px; font-weight: 900; color: #fff; line-height: 1;
+    text-shadow: 0 2px 0 rgba(0, 0, 0, .35), 0 3px 10px rgba(0, 0, 0, .35);
+}
+
+/* שלב (מתחת לניקוד) */
+html body #ui-container .ui-card:nth-child(3) {
+    grid-area: level; justify-self: center; gap: 5px;
+    height: 24px; padding: 0 10px; border-radius: 999px;
+    background: rgba(12, 10, 9, .45);
+    width: auto; margin: 0; position: static;
+}
+html body #ui-container .ui-card:nth-child(3) .ui-title { font-size: 0; }
+html body #ui-container .ui-card:nth-child(3) .ui-title::before { content: 'LV'; font-size: 10px; font-weight: 800; letter-spacing: .1em; color: rgba(255, 255, 255, .7); }
+html body #ui-container .ui-card:nth-child(3) .ui-value { position: static; transform: none; font-size: 12px; font-weight: 800; color: #ffd23f; text-shadow: none; }
+
+/* חיים (ימין): לב + פס + מספר */
+html body #ui-container #hp-container { grid-area: hp; justify-self: end; gap: 7px; width: auto; min-width: 0; flex-direction: row; }
+html body #ui-container #hp-container > div:first-child { display: contents; }
+html body #ui-container #hp-container > div:first-child > span:first-child {
+    order: 0; width: 16px; height: 16px; flex: none; font-size: 0; color: transparent;
+    background: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path d='M12 21s-7.5-4.6-9.6-9.1C.9 8.6 3 5 6.6 5c2.1 0 3.6 1.2 4.4 2.5C11.8 6.2 13.3 5 15.4 5 19 5 21.1 8.6 19.6 11.9 17.5 16.4 12 21 12 21z' fill='%23ff4d5e'/></svg>") center / contain no-repeat;
+}
+html body #ui-container .hp-bar-bg {
+    order: 1; width: clamp(36px, 13vw, 64px); height: 8px; margin: 0; flex: none;
+    border-radius: 999px; border: 0; background: rgba(255, 255, 255, .16); box-shadow: none; overflow: hidden;
+}
+html body #ui-container #hp-bar { border-radius: 999px; background: linear-gradient(90deg, #3ddc84, #8ff0a4); }
+html body #ui-container #hp-text {
+    order: 2; font-family: 'Rubik', system-ui, sans-serif; font-size: 11px !important; font-weight: 800; color: #fff !important;
+    text-shadow: none; white-space: nowrap; font-variant-numeric: tabular-nums;
+}
+html body #ui-container #hp-container > div:first-child { font-size: inherit !important; color: inherit !important; }
+
+/* פס החיים של הבוס: מתחת לניקוד */
+html body #boss-bar { top: calc(env(safe-area-inset-top, 0px) + 96px) !important; }
+/* כפתור ההשהיה: אותה כמוסה כהה, מתחת לפס החיים */
+html body .pz-btn {
+    top: calc(env(safe-area-inset-top, 0px) + 54px) !important;
+    right: max(3vw, 10px);
+    width: 38px; height: 38px; font-size: 15px;
+    border: 1px solid rgba(255, 255, 255, .18); color: #fff;
+    background: rgba(12, 10, 9, .58); box-shadow: 0 2px 6px rgba(0, 0, 0, .25);
+}
+
+/* ---- יישור עדין: כל הפריטים בכמוסות על אותו קו מרכז (נמדד בפיקסלים) ---- */
+html body #ui-container #hp-container { gap: 0; padding: 0 12px 0 10px; }
+html body #ui-container #hp-container > div:first-child > span:first-child { width: 17px; height: 17px; margin-right: 6px; }
+html body #ui-container #hp-text { font-size: 13px !important; line-height: 1; display: block; margin-right: 9px; }
+html body #ui-container .ui-card:nth-child(2) .ui-value { line-height: 1; display: block; }
+html body #ui-container .ui-card:nth-child(3) .ui-value,
+html body #ui-container .ui-card:nth-child(3) .ui-title::before { line-height: 1; display: block; }
+/* הספרות של Rubik יושבות מעט גבוה בתיבה שלהן: הורדה קלה כדי שיהיו בדיוק במרכז */
+html body #ui-container #hp-text { position: relative; top: 2px; }
+html body #ui-container .ui-card:nth-child(2) .ui-value { position: relative; top: 1px; }
+html body #ui-container #hp-container > div:first-child > span:first-child { position: relative; top: -1px; }
+html body #ui-container .hp-bar-bg { width: clamp(30px, 9vw, 44px); }
+html body #ui-container .ui-card:nth-child(3) > * { position: relative; top: .6px; }
+/* טלפון צר: כמוסות קצת יותר קומפקטיות כדי שלא ייגעו זו בזו */
+@media (max-width: 380px) {
+    html body #ui-container { column-gap: 6px; }
+    html body #ui-container #hp-container { padding: 0 10px 0 9px; }
+    html body #ui-container #hp-container > div:first-child > span:first-child { margin-right: 5px; }
+    html body #ui-container #hp-text { font-size: 12px !important; margin-right: 7px; }
+    html body #ui-container .hp-bar-bg { width: 28px; }
+    html body #ui-container .ui-card:nth-child(2) { padding: 0 10px 0 7px; }
+    html body #ui-container .ui-card:nth-child(3) { padding: 0 8px; }
+}
