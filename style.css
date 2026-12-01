@@ -1433,7 +1433,7 @@ html body .lv-hint {
     background: none !important; -webkit-background-clip: border-box !important; background-clip: border-box !important;
     -webkit-text-fill-color: #ffe48a !important; color: #ffe48a !important; filter: none !important;
     text-shadow: 0 2px 0 #4a3209, 0 3px 8px rgba(0, 0, 0, .55) !important;
-    animation: lvHintSoft 1.4s ease-in-out infinite !important; will-change: opacity;
+    animation: none !important;   /* קבוע, בלי הבהוב */
     transform: translate(-50%, -50%);
 }
 @keyframes lvHintSoft { 0%, 100% { opacity: 1; } 50% { opacity: .45; } }

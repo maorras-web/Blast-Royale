@@ -6738,6 +6738,23 @@ window.addEventListener('DOMContentLoaded', () => {
         cannonGroup.position.set(0, getCannonBaseY(), 0);
         cannonGroup.userData.previousWheelX = 0;
         cannonGroup.userData.prevColX = 0;
+        snapViewToCannon();
+    }
+
+    // ריצה חדשה / Restart: הכל עובר מיד למקום ההתחלה - מצלמה, רקע, צל, מתלים.
+    // (בלי זה המצלמה והצל נשארו איפה שהתותח היה, והתותח נראה כאילו נגרר למרכז ברגע הלחיצה)
+    function snapViewToCannon() {
+        camShake = 0;
+        camera.position.set(0, CAM_BASE_Y + 0.2, CAM_BASE_Z + 0.2);
+        camera.lookAt(0, 2.45, -8.1);
+        camera.updateMatrixWorld();
+        if (mapUsesWallpaper) panWallpaper();
+        cannonShadow.position.x = 0;
+        cannonShadowSoft.position.x = 0;
+        const M = suspensionMotion;
+        M.dip = M.dipV = M.roll = M.rollV = M.pitch = M.pitchV = 0;
+        M.prevX = null; M.prevVx = 0; M.rest = false;
+        updateSuspensionMotion();
     }
 
     function startGame() {
