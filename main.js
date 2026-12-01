@@ -3428,7 +3428,7 @@ window.addEventListener('DOMContentLoaded', () => {
     // המתלים, הרתיעה, סיבוב הגלגלים והירי ממשיכים לעבוד כמו קודם - רק הצורה מוחלפת.
     // אם הקובץ לא נטען (אין רשת וכו'), נשאר התותח הישן שנבנה בקוד.
     // ==========================================================
-    const CLASSIC_GLB = 'classic-cannon.glb?v=5';
+    const CLASSIC_GLB = 'classic-cannon.glb?v=6';
     function classicGlbMat(src, hex, opts, plain) {
         const m = src.clone();
         m.vertexColors = false;
