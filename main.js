@@ -5518,7 +5518,10 @@ window.addEventListener('DOMContentLoaded', () => {
     // מספר החיים על הסלע: לבן עם קו מתאר כהה כדי שיהיה קריא על כל רקע.
     function drawRockLabel(ctx, hp) {
         ctx.clearRect(0, 0, 128, 128);
-        ctx.font = 'Bold 62px Rubik, Arial';
+        // גודל הגופן מותאם כך שהמספר (כולל המסגרת שלו) תמיד נכנס בריבוע הפנימי של הקובייה, גם 3 ספרות
+        ctx.font = 'Bold 64px Rubik, Arial';   // מדידה
+        const fit = Math.min(72, 64 * 100 / Math.max(1, ctx.measureText(hp).width));
+        ctx.font = `Bold ${Math.floor(fit)}px Rubik, Arial`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
         ctx.lineJoin = 'round';
@@ -5651,7 +5654,7 @@ window.addEventListener('DOMContentLoaded', () => {
                 emissive: 0x2a79c8, emissiveIntensity: 0.7
             })
             : new THREE.MeshStandardMaterial({
-            color: 0xffffff,
+            color: 0xa89c8c,   // מכהה את הטפט (בתאורת המדבר הוא יצא כמעט לבן)
             map: getStoneBlockTextures().faces[getStoneTierIndex(hp)],
             // קוביות חזקות: סדקים זוהרים (אדום / זהב) כמו בתמונה
             emissiveMap: getStoneCrackGlow(hp) ? getStoneBlockTextures().glow : null,
@@ -5692,9 +5695,9 @@ window.addEventListener('DOMContentLoaded', () => {
             toneMapped: false
         });
         const label = new THREE.Sprite(spriteMat);
-        label.scale.set(size * 1.55, size * 1.55, 1);   // המספר גדול מעט יחסית לסלע הקטן, כדי להישאר קריא
+        label.scale.set(crystal ? size * 1.55 : size * 1.08, crystal ? size * 1.55 : size * 1.08, 1);   // קובייה: בגודל הריבוע הפנימי של הטפט   // המספר גדול מעט יחסית לסלע הקטן, כדי להישאר קריא
         label.renderOrder = 20;
-        label.position.y = 0.0;
+        label.position.set(0, 0, crystal ? 0 : size * 0.82);   // על מרכז הפאה הקדמית (לא במרכז הקובייה, שנראה מוזז כשהמצלמה מלמעלה)
         rock.add(label);
 
         const initVx = launchVx !== null ? launchVx : (Math.random() < 0.5 ? -1 : 1) * ROCK_SPEED_X;
@@ -5719,7 +5722,6 @@ window.addEventListener('DOMContentLoaded', () => {
             baseEmissive: new THREE.Color(crystal ? 0x2a79c8 : (getStoneCrackGlow(hp) || tier.emissive)),
             crystal: !!crystal,
             block: !crystal,                            // קוביית אבן
-            yaw: (Math.random() < 0.5 ? -1 : 1) * (0.25 + Math.random() * 0.25),   // מסובבת מעט, כדי שרואים גם פאת צד
             lean: 0,
             ph: Math.random() * 10,
             extras: null
@@ -7664,8 +7666,8 @@ window.addEventListener('DOMContentLoaded', () => {
             if (data.block) {
                 // קוביית אבן: כמעט זקופה, מתנדנדת קלות ונוטה לכיוון התנועה (הפאה החרוטה והמספר מול השחקן)
                 const tt = time * 0.001 + data.ph;
-                data.lean += (THREE.MathUtils.clamp(-data.vx * 2.2, -0.28, 0.28) - data.lean) * 0.08;
-                r.rotation.set(0.12 + Math.sin(tt * 1.3) * 0.07, data.yaw + Math.sin(tt * 0.9) * 0.1, data.lean + Math.sin(tt * 1.1) * 0.05);
+                data.lean += (THREE.MathUtils.clamp(-data.vx * 0.8, -0.06, 0.06) - data.lean) * 0.08;
+                r.rotation.set(Math.sin(tt * 1.3) * 0.025, 0, data.lean + Math.sin(tt * 1.1) * 0.02);   // פאה חזיתית ישר מול השחקן
             } else {
                 data.rotZ = -data.vx / data.size * 0.9;     // גולל לכיוון התנועה
                 r.rotation.x += data.rotX;
