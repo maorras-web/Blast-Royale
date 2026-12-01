@@ -5362,99 +5362,134 @@ window.addEventListener('DOMContentLoaded', () => {
         return ROCK_TIERS[ROCK_TIERS.length - 1];
     }
 
-    // גוף סלע סגור (בלי קרעים). ההסטה תלויה רק בכיוון הנקודה, ולכן נקודות זהות זזות יחד.
-    // 1) גיבשושיות רחבות + חספוס עדין  2) 5-7 "חיתוכים" שטוחים שנותנים מראה של סלע מסותת
-    // 3) צבע לכל פאה בנפרד: בהיר בראש ובפאות שפונות למעלה, כהה בסדקים ובבסיס, עם שונות אקראית.
-    function createIrregularRockGeometry(size, hp = 0) {
-        const geo = new THREE.IcosahedronGeometry(1, 2).toNonIndexed();
-        const position = geo.attributes.position;
-        const ph = Array.from({ length: 8 }, () => Math.random() * Math.PI * 2);
-        const sx = 1.05 + (Math.random() - 0.5) * 0.12;
-        const sy = 0.92 + (Math.random() - 0.5) * 0.10;
-        const sz = 1.00 + (Math.random() - 0.5) * 0.12;
 
-        // מישורי חיתוך אקראיים
-        const planes = [];
-        const planeCount = 6 + Math.floor(Math.random() * 4);          // יותר חיתוכים = סלע מסותת וחד יותר
-        for (let k = 0; k < planeCount; k++) {
-            const n = new THREE.Vector3(
-                Math.random() * 2 - 1,
-                Math.random() * 2 - 1,
-                Math.random() * 2 - 1
-            ).normalize();
-            planes.push({ n, d: 0.75 + Math.random() * 0.15 });
-        }
+    // ==========================================
+    // סלעים: קוביות אבן חצובות עם הירוגליפים
+    // ==========================================
+    // טפט לכל פאה של הקובייה (תמונות מ-Gemini, 512 פיקסל): אבן עם הירוגליפים במסגרת ומרכז ריק בשביל המספר.
+    // 4 גרסאות לפי חוזק: רגילה, סדקים ירוקים, אדומים, זהובים. stone-glow.jpg = מפת הזוהר של הסדקים (אותם מקומות בכל הגרסאות).
+    let stoneBlockTex = null;
+    function getStoneBlockTextures() {
+        if (stoneBlockTex) return stoneBlockTex;
+        const L = new THREE.TextureLoader();
+        const load = f => {
+            const t = L.load(f);
+            t.encoding = THREE.sRGBEncoding;
+            t.anisotropy = 2;   // mipmaps (ברירת מחדל): בלי ריצוד כשהקובייה קטנה
+            return t;
+        };
+        stoneBlockTex = {
+            faces: [load('stone-face.jpg?v=1'), load('stone-face-green.jpg?v=1'), load('stone-face-red.jpg?v=1'), load('stone-face-gold.jpg?v=1')],
+            glow: load('stone-glow.jpg?v=1')
+        };
+        return stoneBlockTex;
+    }
+    function getStoneTierIndex(hp) {
+        for (let i = 0; i < ROCK_TIERS.length; i++) if (hp <= ROCK_TIERS[i].max) return i;
+        return ROCK_TIERS.length - 1;
+    }
 
-        const p = new THREE.Vector3();
-        const FIT = 1.03;   // מפצה על החיתוכים, כדי שהגודל הנראה יישאר קרוב לאזור ההתנגשות
-
-        for (let i = 0; i < position.count; i++) {
-            const dx = position.getX(i);
-            const dy = position.getY(i);
-            const dz = position.getZ(i);
-            const len = Math.hypot(dx, dy, dz) || 1;
-            const nx = dx / len, ny = dy / len, nz = dz / len;
-
-            const bumps =
-                Math.sin(nx * 2.1 + ph[0]) * Math.cos(ny * 1.9 + ph[1]) * 0.55 +
-                Math.sin(ny * 3.7 + nz * 3.1 + ph[2]) * 0.30 +
-                Math.sin(nz * 6.3 + nx * 5.7 + ph[3]) * 0.15;
-            const fine = Math.sin(nx * 11 + ph[4]) * Math.sin(ny * 9 + ph[5]) * Math.sin(nz * 10 + ph[6]);
-            const ridge = 1 - Math.abs(Math.sin(nx * 4.3 + ny * 3.1 + ph[7]));   // קווי סדק
-            const r = 1 + 0.15 * bumps + 0.04 * fine - 0.035 * ridge * ridge;
-
-            p.set(nx * r, ny * r, nz * r);
-            for (let k = 0; k < planes.length; k++) {
-                const over = p.dot(planes[k].n) - planes[k].d;
-                if (over > 0) p.addScaledVector(planes[k].n, -over);
+    // צורות הקובייה מ-Blender (stone-blocks.glb): קובייה מעוגלת ושחוקה, 3 גרסאות. עד שהקובץ נטען - קובייה פשוטה מהקוד.
+    let stoneBlockShapes = null;
+    function projectBlockUV(geo) {
+        // כל משולש מקבל תא בטקסטורה לפי הכיוון שהוא פונה אליו (6 פאות -> 6 תאים); קצוות מעוגלים מקבלים את שולי התא
+        const pos = geo.attributes.position, uv = new Float32Array(pos.count * 2);
+        const a = new THREE.Vector3(), bb = new THREE.Vector3(), cc = new THREE.Vector3(), n = new THREE.Vector3();
+        let hx = 0; for (let i = 0; i < pos.count; i++) hx = Math.max(hx, Math.abs(pos.getX(i)), Math.abs(pos.getZ(i)));
+        for (let i = 0; i < pos.count; i += 3) {
+            a.fromBufferAttribute(pos, i); bb.fromBufferAttribute(pos, i + 1); cc.fromBufferAttribute(pos, i + 2);
+            n.subVectors(bb, a).cross(cc.clone().sub(a));
+            const ax = [Math.abs(n.x), Math.abs(n.y), Math.abs(n.z)];
+            const axis = ax[0] >= ax[1] && ax[0] >= ax[2] ? 0 : ax[1] >= ax[2] ? 1 : 2;
+            const neg = (axis === 0 ? n.x : axis === 1 ? n.y : n.z) < 0;
+            for (let k = 0; k < 3; k++) {
+                const p = [pos.getX(i + k), pos.getY(i + k), pos.getZ(i + k)];
+                // u/v in the face plane, oriented so the carvings stand upright on the side faces
+                let U, V;
+                if (axis === 1) { U = p[0]; V = neg ? -p[2] : p[2]; }
+                else if (axis === 0) { U = neg ? p[2] : -p[2]; V = -p[1]; }
+                else { U = neg ? -p[0] : p[0]; V = -p[1]; }
+                U = THREE.MathUtils.clamp(U / hx * 0.5 + 0.5, 0, 1); V = THREE.MathUtils.clamp(V / hx * 0.5 + 0.5, 0, 1);
+                uv[(i + k) * 2] = U;
+                uv[(i + k) * 2 + 1] = 1 - V;
             }
-
-            position.setXYZ(i, p.x * size * sx * FIT, p.y * size * sy * FIT, p.z * size * sz * FIT);
         }
-
-        geo.computeVertexNormals();   // גיאומטריה לא-אינדקסית: נורמל שטוח לכל פאה
-        const normal = geo.attributes.normal;
-
-        const tier = getRockTier(hp);
-        const bottom = new THREE.Color(tier.bottom[0], tier.bottom[1], tier.bottom[2]);
-        const top = new THREE.Color(tier.top[0], tier.top[1], tier.top[2]);
-        const tmp = new THREE.Color();
-        const colors = [];
-        const rockHue = 0.9 + Math.random() * 0.4;   // גוון קל שונה לכל סלע
-
-        for (let i = 0; i < position.count; i += 3) {
-            const cx = (position.getX(i) + position.getX(i + 1) + position.getX(i + 2)) / 3;
-            const cy = (position.getY(i) + position.getY(i + 1) + position.getY(i + 2)) / 3;
-            const cz = (position.getZ(i) + position.getZ(i + 1) + position.getZ(i + 2)) / 3;
-
-            const height = THREE.MathUtils.smoothstep((cy / (size * sy)) * 0.5 + 0.5, 0.10, 0.95);
-            const facingUp = normal.getY(i) * 0.5 + 0.5;
-            const radial = Math.hypot(cx / sx, cy / sy, cz / sz) / size;          // ~0.8 בסדקים, ~1.1 בבליטות
-            const proud = THREE.MathUtils.clamp((radial - 0.82) / 0.25, 0, 1);
-            const jitter = 0.88 + Math.random() * 0.24;
-
-            // כל זה נאפה פעם אחת ביצירת הסלע (צבעי קודקודים): אפס עלות בזמן המשחק
-            const strata = 0.93 + 0.07 * Math.sin((cy / size) * 9 + ph[7]);                      // שכבות משקע אופקיות
-            const speck = Math.random() < 0.07 ? (Math.random() < 0.5 ? 1.18 : 0.80) : 1;         // כתמי מינרל
-            const ao = 0.66 + 0.46 * proud;                                                       // חללים כהים, בליטות בהירות
-            const down = THREE.MathUtils.clamp(normal.getY(i), -1, 1) * 0.5 + 0.5;               // פאות פונות למטה כהות יותר
-            tmp.copy(bottom).lerp(top, 0.55 * height + 0.45 * facingUp);
-            tmp.multiplyScalar(1.15 * jitter * ao * strata * speck * (0.86 + 0.14 * down));
-            const warm = 0.05 * facingUp * proud;                                                 // קצוות עליונים חמים
-            const cool = 0.035 * (1 - proud);                                                     // צללים קרירים
-            const cr = tmp.r + warm * rockHue;
-            const cg = tmp.g + warm * 0.5;
-            const cb = Math.max(0, tmp.b - warm * 0.6) + cool;
-            for (let v = 0; v < 3; v++) colors.push(cr, cg, cb);
-        }
-
-        geo.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+        geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
         return geo;
     }
-
-    function getRockColor() {
-        return 0xffffff; // הצבע האמיתי מגיע מצבעי הקודקודים בגיאומטריה
+    if (typeof THREE.GLTFLoader !== 'undefined') {
+        new THREE.GLTFLoader().load('stone-blocks.glb?v=1', gltf => {
+            const list = [];
+            gltf.scene.traverse(o => { if (o.isMesh) list.push(projectBlockUV(o.geometry.toNonIndexed())); });
+            if (list.length) stoneBlockShapes = list;
+        }, undefined, () => { /* נשארים עם הקובייה מהקוד */ });
     }
+
+    // קובייה עם קצוות משופעים. כל פאה מקבלת תא אחר בטקסטורה; השיפועים מקבלים את שולי התא (השחוקים).
+    function createStoneBlockGeometry(size) {
+        const h = size * 0.8, cb = h * 0.14, e = h - cb;
+        const sx = 0.96 + Math.random() * 0.08, sy = 0.96 + Math.random() * 0.08, sz = 0.96 + Math.random() * 0.08;
+        const pts = [];
+        // נקודת פינה של פאה: axis = 0/1/2, sign = ±1, (u, v) = ±1 בשני הצירים האחרים
+        const P = (axis, sign, u, v) => {
+            const p = [0, 0, 0];
+            p[axis] = sign * h; p[(axis + 1) % 3] = u * e; p[(axis + 2) % 3] = v * e;
+            return new THREE.Vector3(p[0] * sx, p[1] * sy, p[2] * sz);
+        };
+        const tri = (a, bb, cc) => {
+            const n = new THREE.Vector3().subVectors(bb, a).cross(new THREE.Vector3().subVectors(cc, a));
+            const mid = new THREE.Vector3().add(a).add(bb).add(cc);
+            if (n.dot(mid) < 0) pts.push(a, cc, bb); else pts.push(a, bb, cc);   // תמיד כלפי חוץ
+        };
+        const quad = (a, bb, cc, d) => { tri(a, bb, cc); tri(a, cc, d); };
+        for (let axis = 0; axis < 3; axis++) for (const sign of [-1, 1]) {
+            quad(P(axis, sign, -1, -1), P(axis, sign, 1, -1), P(axis, sign, 1, 1), P(axis, sign, -1, 1));   // פאה
+        }
+        // שיפועים בין כל שתי פאות שכנות
+        for (let a1 = 0; a1 < 3; a1++) {
+            const a2 = (a1 + 1) % 3, a3 = (a1 + 2) % 3;
+            for (const s1 of [-1, 1]) for (const s2 of [-1, 1]) {
+                // פאה a1 בצד s1, הקצה שלה לכיוון ציר a2 בצד s2; וכנ"ל בפאה a2 לכיוון a1
+                const fA = w => P(a1, s1, s2, w);          // בפאה a1: u = ציר a2
+                const fB = w => P(a2, s2, w, s1);          // בפאה a2: u = ציר a3, v = ציר a1
+                quad(fA(-1), fA(1), fB(1), fB(-1));
+            }
+        }
+        // משולשי פינה
+        for (const s0 of [-1, 1]) for (const s1 of [-1, 1]) for (const s2 of [-1, 1]) {
+            tri(P(0, s0, s1, s2), P(1, s1, s2, s0), P(2, s2, s0, s1));
+        }
+        const jit = new Map();
+        const chip = v => {
+            const key = Math.round(v.x * 997) + ',' + Math.round(v.y * 997) + ',' + Math.round(v.z * 997);
+            if (!jit.has(key)) jit.set(key, 1 - Math.random() * 0.07);   // עד 7% פנימה: פינות וקצוות שבורים
+            return jit.get(key);
+        };
+        new Set(pts).forEach(v => v.multiplyScalar(chip(v)));   // כל נקודה פעם אחת (פאה מרובעת משתפת נקודות בין שני משולשים)
+        const geo = new THREE.BufferGeometry();
+        const pos = new Float32Array(pts.length * 3), uv = new Float32Array(pts.length * 2);
+        const tmpN = new THREE.Vector3();
+        for (let i = 0; i < pts.length; i += 3) {
+            tmpN.subVectors(pts[i + 1], pts[i]).cross(new THREE.Vector3().subVectors(pts[i + 2], pts[i])).normalize();
+            const ax = [Math.abs(tmpN.x), Math.abs(tmpN.y), Math.abs(tmpN.z)];
+            const axis = ax[0] >= ax[1] && ax[0] >= ax[2] ? 0 : ax[1] >= ax[2] ? 1 : 2;
+            for (let k = 0; k < 3; k++) {
+                const p = pts[i + k];
+                pos[(i + k) * 3] = p.x; pos[(i + k) * 3 + 1] = p.y; pos[(i + k) * 3 + 2] = p.z;
+                const arr = [p.x / sx, p.y / sy, p.z / sz];
+                const U = arr[(axis + 1) % 3] / h * 0.5 + 0.5, V = arr[(axis + 2) % 3] / h * 0.5 + 0.5;
+                uv[(i + k) * 2] = U;
+                uv[(i + k) * 2 + 1] = 1 - V;
+            }
+        }
+        geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+        geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+        geo.computeVertexNormals();   // לא-אינדקסית: נורמל שטוח לכל פאה
+        return geo;
+    }
+    // צבע הזוהר של הסדקים לפי דרגה: רגילה בלי סדקים, אחר כך ירוק, אדום, זהב
+    const STONE_GLOW_COLORS = [0, 0x3dff5a, 0xff3a1e, 0xffa830];
+    function getStoneCrackGlow(hp) { return STONE_GLOW_COLORS[getStoneTierIndex(hp)]; }
 
     // צל מגע דינמי לסלעים.
     function createRockContactShadow(rockSize) {
@@ -5488,9 +5523,9 @@ window.addEventListener('DOMContentLoaded', () => {
         ctx.textBaseline = 'middle';
         ctx.lineJoin = 'round';
         ctx.lineWidth = 9;
-        ctx.strokeStyle = 'rgba(20,12,6,0.9)';
+        ctx.strokeStyle = 'rgba(48,30,16,0.95)';
         ctx.strokeText(hp, 64, 66);
-        ctx.fillStyle = '#ffffff';
+        ctx.fillStyle = '#fff4dc';
         ctx.fillText(hp, 64, 66);
     }
 
@@ -5606,7 +5641,9 @@ window.addEventListener('DOMContentLoaded', () => {
 
     function spawnRock(x, y, hp, size, launchVx = null, launchVy = null, entering = false, crystal = false) {
         const tier = getRockTier(hp);
-        const geo = crystal ? createCrystalGeometry(size) : createIrregularRockGeometry(size, hp);
+        const geo = crystal ? createCrystalGeometry(size)
+            : stoneBlockShapes ? stoneBlockShapes[Math.floor(Math.random() * stoneBlockShapes.length)].clone().scale(size * 0.8, size * 0.8, size * 0.8)
+            : createStoneBlockGeometry(size);
         const mat = crystal
             ? new THREE.MeshStandardMaterial({
                 color: 0xbfe6ff, roughness: 0.12, metalness: 0.15, flatShading: true,
@@ -5614,14 +5651,16 @@ window.addEventListener('DOMContentLoaded', () => {
                 emissive: 0x2a79c8, emissiveIntensity: 0.7
             })
             : new THREE.MeshStandardMaterial({
-            color: getRockColor(),
-            vertexColors: true,
+            color: 0xffffff,
+            map: getStoneBlockTextures().faces[getStoneTierIndex(hp)],
+            // קוביות חזקות: סדקים זוהרים (אדום / זהב) כמו בתמונה
+            emissiveMap: getStoneCrackGlow(hp) ? getStoneBlockTextures().glow : null,
             roughness: 0.95,
             metalness: 0.0,
-            flatShading: true,
+            flatShading: !stoneBlockShapes,
             // זוהר חם עדין: מונע מהצד המוצל (מול השקיעה) להפוך לשחור מלא.
-            emissive: tier.emissive,
-            emissiveIntensity: 0.5
+            emissive: getStoneCrackGlow(hp) || tier.emissive,
+            emissiveIntensity: getStoneCrackGlow(hp) ? 2.4 : 0.5
         });
 
         const rock = new THREE.Mesh(geo, mat);
@@ -5648,7 +5687,9 @@ window.addEventListener('DOMContentLoaded', () => {
         const spriteMat = new THREE.SpriteMaterial({
             map: texture,
             transparent: true,
-            depthTest: false
+            depthTest: false,
+            fog: false,          // המספר נשאר בצבע שמנת נקי גם כשהקובייה רחוקה (כמו בתמונה)
+            toneMapped: false
         });
         const label = new THREE.Sprite(spriteMat);
         label.scale.set(size * 1.55, size * 1.55, 1);   // המספר גדול מעט יחסית לסלע הקטן, כדי להישאר קריא
@@ -5675,8 +5716,12 @@ window.addEventListener('DOMContentLoaded', () => {
             texture,
             hitCooldown: 0,
             flash: 0,                                   // הבהוב קצר בפגיעת כדור (0..1)
-            baseEmissive: new THREE.Color(crystal ? 0x2a79c8 : tier.emissive),
+            baseEmissive: new THREE.Color(crystal ? 0x2a79c8 : (getStoneCrackGlow(hp) || tier.emissive)),
             crystal: !!crystal,
+            block: !crystal,                            // קוביית אבן
+            yaw: (Math.random() < 0.5 ? -1 : 1) * (0.25 + Math.random() * 0.25),   // מסובבת מעט, כדי שרואים גם פאת צד
+            lean: 0,
+            ph: Math.random() * 10,
             extras: null
         };
         if (crystal) rock.userData.extras = addCrystalLook(rock, size);
@@ -7608,7 +7653,7 @@ window.addEventListener('DOMContentLoaded', () => {
             if (data.flash > 0) {
                 data.flash = Math.max(0, data.flash - 0.12);
                 r.material.emissive.copy(data.baseEmissive).lerp(data.crystal ? CRYSTAL_FLASH_COLOR : ROCK_FLASH_COLOR, data.flash);
-                r.material.emissiveIntensity = 0.5 + data.flash * 0.8;
+                r.material.emissiveIntensity = (r.material.emissiveMap ? 2.4 : 0.5) + data.flash * 0.8;
                 r.scale.setScalar(1 + data.flash * 0.05);
             }
 
@@ -7616,10 +7661,17 @@ window.addEventListener('DOMContentLoaded', () => {
             r.position.x += data.vx;
             r.position.y += data.vy;
             if (data.entering && Math.abs(r.position.x) <= screenLimitX) data.entering = false;
-            data.rotZ = -data.vx / data.size * 0.9;     // גולל לכיוון התנועה
-            r.rotation.x += data.rotX;
-            r.rotation.y += data.rotY;
-            r.rotation.z += data.rotZ;
+            if (data.block) {
+                // קוביית אבן: כמעט זקופה, מתנדנדת קלות ונוטה לכיוון התנועה (הפאה החרוטה והמספר מול השחקן)
+                const tt = time * 0.001 + data.ph;
+                data.lean += (THREE.MathUtils.clamp(-data.vx * 2.2, -0.28, 0.28) - data.lean) * 0.08;
+                r.rotation.set(0.12 + Math.sin(tt * 1.3) * 0.07, data.yaw + Math.sin(tt * 0.9) * 0.1, data.lean + Math.sin(tt * 1.1) * 0.05);
+            } else {
+                data.rotZ = -data.vx / data.size * 0.9;     // גולל לכיוון התנועה
+                r.rotation.x += data.rotX;
+                r.rotation.y += data.rotY;
+                r.rotation.z += data.rotZ;
+            }
 
             // צל מגע דינמי: כשהסלע עולה, הצל קטן ונחלש.
             if (data.contactShadow) {
