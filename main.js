@@ -16,6 +16,13 @@ window.addEventListener('DOMContentLoaded', () => {
 
 
     // איכות מלאה בכל המכשירים (כמו במשחק המקורי): רזולוציה עד 1.5, החלקת קצוות וצללים רכים. בלי הורדת איכות לפי מכשיר.
+    // מסכי המתנה (תפריט / לפני לחיצה / השהיה / סיום) מציירים רק כשמשהו משתנה: ציור חוזר של אותה תמונה
+    // שוב ושוב גרם להבהוב בחלק מהטלפונים (נבדק על Redmi Note 14 Pro). כל שינוי קורא ל-idleRedraw().
+    let idleRedrawLeft = 30;
+    function idleRedraw(n) { idleRedrawLeft = Math.max(idleRedrawLeft, n || 12); }
+    THREE.DefaultLoadingManager.onLoad = () => idleRedraw(6);        // תמונה / מודל שסיים להיטען
+    window.addEventListener('resize', () => idleRedraw(20));
+    document.addEventListener('visibilitychange', () => idleRedraw(20));
     const QUALITY = {
         // רזולוציה עד 2 (חדות). אם המכשיר לא עומד בזה (בדיקה אוטומטית בתחילת המשחק), יורדים ל-1.5 ושומרים.
         pixelRatio: Math.min(window.devicePixelRatio || 1, (() => { try { return localStorage.getItem('bb3d_low_res') === '1'; } catch (e) { return false; } })() ? 1.5 : 2),
@@ -41,6 +48,7 @@ window.addEventListener('DOMContentLoaded', () => {
     // ==========================================
     // המשחק משתמש בקומפוזיציה אנכית אחת בלבד.
     function updateCameraForDevice() {
+        idleRedraw(20);
         const width = window.innerWidth;
         const height = Math.max(window.innerHeight, 1);
 
@@ -329,6 +337,7 @@ window.addEventListener('DOMContentLoaded', () => {
 
     let builtMapId = null;
     function buildMap(mapId) {
+        idleRedraw(30);
         if (!MAPS[mapId]) mapId = 'sand';
         // המפה סטטית: אין סיבה לבנות אותה מחדש בכל התחלת משחק (בנייה = גיאומטריות, טקסטורות והעלאה למעבד הגרפי).
         if (mapId === builtMapId && mapGroup.children.length) return;
@@ -3428,7 +3437,7 @@ window.addEventListener('DOMContentLoaded', () => {
     // המתלים, הרתיעה, סיבוב הגלגלים והירי ממשיכים לעבוד כמו קודם - רק הצורה מוחלפת.
     // אם הקובץ לא נטען (אין רשת וכו'), נשאר התותח הישן שנבנה בקוד.
     // ==========================================================
-    const CLASSIC_GLB = 'classic-cannon.glb?v=6';
+    const CLASSIC_GLB = 'classic-cannon.glb?v=7';
     function classicGlbMat(src, hex, opts, plain) {
         const m = src.clone();
         m.vertexColors = false;
@@ -3443,6 +3452,7 @@ window.addEventListener('DOMContentLoaded', () => {
     }
     let classicGlbActive = false;
     function applyClassicGlb(gltf) {
+        idleRedraw(30);
         const root = gltf.scene;
         const glbBody = root.getObjectByName('CL_Body'), glbBarrels = root.getObjectByName('CL_Barrels');
         const glbWheel = root.getObjectByName('CL_Wheel_FL'), glbArm = root.getObjectByName('CL_ArmUnit');
@@ -3555,6 +3565,7 @@ window.addEventListener('DOMContentLoaded', () => {
     }
 
     function setActiveCannon(type) {
+        idleRedraw(30);
         leaveHoverLook();
         activeCannon = type === 'mk2' && advancedCannonOwned ? 'mk2' : (type === 'hover' && hoverCannonOwned ? 'hover' : 'classic');
         advancedCannonGroup.visible = false;
@@ -7644,7 +7655,7 @@ window.addEventListener('DOMContentLoaded', () => {
     // ==========================================
     // 11. לולאת המשחק
     // ==========================================
-    let idleShadowsDone = false, idleFrame = 0;
+    let idleShadowsDone = false;
 
     let resChecked = (window.devicePixelRatio || 1) <= 1.5, resLast = 0, resAcc = 0, resFrames = 0, resWarm = 0;
 
@@ -7734,14 +7745,17 @@ window.addEventListener('DOMContentLoaded', () => {
             // מסכי המתנה (תפריט / השהיה / סיום / לפני לחיצה): מציירים כל פריים (דילוג על פריימים גורם
             // בחלק מהטלפונים להבהוב - המסך מציג לסירוגין פריים ישן). כדי שזה יישאר זול: מפת הצללים מחושבת
             // פעם אחת בכניסה למצב ההמתנה ומוקפאת (שום דבר לא זז), וכך כל פריים כמעט חצי מעלות פריים רגיל.
-            renderer.shadowMap.autoUpdate = false;
-            // רענון כל 20 פריימים: אם משהו השתנה בתפריט (החלפת תותח, מודל שנטען) גם הצל מתעדכן
-            if (!idleShadowsDone || ++idleFrame % 20 === 0) { renderer.shadowMap.needsUpdate = true; idleShadowsDone = true; }
-            if (!window.__dbgNoRender) renderer.render(scene, camera);
+            if (!idleShadowsDone) { idleShadowsDone = true; idleRedraw(30); }          // נכנסנו עכשיו למצב המתנה
+            if (idleRedrawLeft > 0 && !window.__dbgNoRender) {
+                idleRedrawLeft--;
+                renderer.shadowMap.needsUpdate = true;
+                renderer.render(scene, camera);
+            }
             resLast = 0;
             return;
         }
         if (idleShadowsDone) { idleShadowsDone = false; renderer.shadowMap.autoUpdate = true; }
+        renderer.shadowMap.autoUpdate = true;
 
         // בדיקת רזולוציה: 5 שניות משחק ראשונות. מתחת ל-45 פריימים בשנייה ברזולוציה גבוהה -> יורדים ל-1.5 לתמיד.
         if (!resChecked) {
