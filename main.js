@@ -19,7 +19,7 @@ window.addEventListener('DOMContentLoaded', () => {
     const QUALITY = {
         // רזולוציה עד 2 (חדות). אם המכשיר לא עומד בזה (בדיקה אוטומטית בתחילת המשחק), יורדים ל-1.5 ושומרים.
         pixelRatio: Math.min(window.devicePixelRatio || 1, (() => { try { return localStorage.getItem('bb3d_low_res') === '1'; } catch (e) { return false; } })() ? 1.5 : 2),
-        antialias: true,
+        antialias: !/[?&]aa=0/.test(location.search),   // aa=0 בכתובת = בלי החלקת קצוות (לבדיקת ההבהוב)
         softShadows: true
     };
 
@@ -3472,6 +3472,7 @@ window.addEventListener('DOMContentLoaded', () => {
         root.traverse(o => {
             if (!o.isMesh) return;
             const nm = o.material && o.material.name;
+            o.userData.glbMat = nm;
             if (mats[nm]) { o.material.dispose(); o.material = mats[nm]; }
             // פרטים דקים לא מטילים צל (צל של חריץ ברוחב 2 מ"מ על הגוף מרצד כשהתותח זז)
             const detail = nm === 'CL_Groove' || nm === 'CL_SteelLite' || nm === 'CL_Hole';
@@ -3531,7 +3532,7 @@ window.addEventListener('DOMContentLoaded', () => {
                 const mesh = new THREE.Mesh(g, armMat);
                 mesh.position.copy(a).add(b).multiplyScalar(0.5);
                 mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3().subVectors(b, a).normalize());
-                mesh.castShadow = true; mesh.receiveShadow = false;
+                mesh.castShadow = true; mesh.receiveShadow = false; mesh.userData.glbMat = 'CL_ArmSteel';
                 mesh.visible = !cannonLookIsMk2;
                 cannonGroup.add(mesh);
                 suspensionLinks.push({ mesh, a, b, aSprung: true, bSprung: false, len0 });
@@ -7669,32 +7670,54 @@ window.addEventListener('DOMContentLoaded', () => {
         add('blob', 'כתם צל מתחת לתותח', on => { cannonShadow.visible = on; cannonShadowSoft.visible = on; });
         // 6. שכבת צבע קולנועית שמעל כל המסך (mix-blend)
         add('grade', 'שכבת צבע מעל המסך', on => { cinematicGrade.style.display = on ? '' : 'none'; });
+        // 8. אנימציות של כפתור ה-Level Up (מופיע רק לפני תחילת המשחק)
+        add('lvanim', 'אנימציות כפתור Level Up', on => { document.body.classList.toggle('dbg-no-lvanim', !on); });
+        // 9. כל השכבות שמעל המשחק (פס עליון, כפתורים, כיתובים)
+        add('overlays', 'כל הכיתובים והכפתורים', on => { document.body.classList.toggle('dbg-no-overlay', !on); });
+        // 10. ציור התמונה בזמן ההמתנה (כבוי = התמונה האחרונה נשארת על המסך ולא מצוירת מחדש)
+        add('render', 'ציור חוזר בזמן המתנה', on => { window.__dbgNoRender = !on; });
+        // חלקים של מודל ה-GLB (להסתיר אחד-אחד ולראות איזה מהם מהבהב)
+        const glbPart = test => { const a = []; cannonGroup.traverse(o => { if (o.isMesh && test(o)) a.push(o); }); return a; };
+        const hideParts = (test, on) => glbPart(test).forEach(o => { o.visible = on; });
+        add('g_detail', 'GLB: קווים ופרטים על הגוף', on => hideParts(o => o.userData.glbMat === 'CL_Groove' || o.userData.glbMat === 'CL_SteelLite', on));
+        add('g_ring', 'GLB: טבעת הכיפה', on => hideParts(o => o.userData.glbMat === 'CL_Ring', on));
+        add('g_dome', 'GLB: הכיפה', on => hideParts(o => o.userData.glbMat === 'CL_Glass', on));
+        add('g_body', 'GLB: גוף התותח', on => hideParts(o => o.userData.glbMat === 'CL_Steel' || o.userData.glbMat === 'CL_Chassis', on));
+        add('g_barrels', 'GLB: קנים', on => hideParts(o => /^CL_(Barrel|BarrelDk|Hole)$/.test(o.userData.glbMat), on));
+        add('g_wheels', 'GLB: גלגלים', on => hideParts(o => /^CL_(Rubber|RimStar|RimDark|RimLip)$/.test(o.userData.glbMat), on));
+        add('g_susp', 'GLB: מתלים וקפיצים', on => hideParts(o => /^CL_(ArmSteel|FrameDark|Coil)$/.test(o.userData.glbMat) || (o.parent && /^CL_Sus/.test(o.parent.name || '')), on));
         // 7. רזולוציה גבוהה
         add('res', 'רזולוציה גבוהה', on => { renderer.setPixelRatio(on ? QUALITY.pixelRatio : 1); updateCameraForDevice(); });
 
         const st = document.createElement('style');
         st.textContent = `.dbg{position:fixed;left:8px;top:calc(env(safe-area-inset-top,0px) + 96px);z-index:200;width:178px;padding:8px;border-radius:12px;
-            background:rgba(10,8,6,.86);border:1px solid rgba(255,255,255,.25);font:600 12px Rubik,system-ui,sans-serif;color:#fff;direction:rtl;touch-action:manipulation}
+            background:rgba(10,8,6,.86);border:1px solid rgba(255,255,255,.25);font:600 12px Rubik,system-ui,sans-serif;color:#fff;direction:rtl;max-height:62vh;overflow-y:auto;-webkit-overflow-scrolling:touch}
+            .dbg,.dbg *{touch-action:pan-y!important}
             .dbg h4{margin:0 0 6px;font-size:12px;color:#ffd23f;display:flex;justify-content:space-between;align-items:center}
-            .dbg button{all:unset;box-sizing:border-box;display:flex;justify-content:space-between;align-items:center;width:100%;padding:7px 8px;margin-top:5px;border-radius:8px;
+            .dbg button{all:unset;box-sizing:border-box;display:flex;justify-content:space-between;align-items:center;width:100%;padding:6px 8px;margin-top:4px;border-radius:8px;
             background:rgba(255,255,255,.08);cursor:pointer}
             .dbg button b{font-size:11px;padding:2px 7px;border-radius:999px;background:#2fc48a;color:#04210f}
             .dbg button.off b{background:#e04a3a;color:#fff}
             .dbg .min{all:unset;font-size:16px;padding:0 6px;cursor:pointer}
             .dbg.small button.t{display:none}
-            .dbg .note{margin-top:6px;font-size:10px;font-weight:500;color:rgba(255,255,255,.6);line-height:1.3}`;
+.dbg-no-lvanim .lv-wrap,.dbg-no-lvanim .lv-wrap *,.dbg-no-lvanim .lv-wrap::after,.dbg-no-lvanim .lv-hint{animation:none!important}
+            .dbg-no-lvanim .lv-shine{display:none!important}
+            .dbg-no-overlay #ui-container,.dbg-no-overlay .lv-wrap,.dbg-no-overlay .lv-hint,.dbg-no-overlay .pz-btn{visibility:hidden!important}
+                        .dbg .note{margin-top:6px;font-size:10px;font-weight:500;color:rgba(255,255,255,.6);line-height:1.3}`;
         document.head.appendChild(st);
         const box = document.createElement('div');
         box.className = 'dbg';
         box.innerHTML = '<h4><span>בדיקת הבהוב</span><button class="min" type="button">–</button></h4>' +
             tests.map(t => `<button class="t" type="button" data-id="${t.id}"><span>${t.label}</span><b>פועל</b></button>`).join('') +
             '<button class="t" type="button" data-id="all"><span>הכל חזרה לפועל</span><b>↺</b></button>' +
+            `<button class="t" type="button" data-id="aa"><span>החלקת קצוות (טוען מחדש)</span><b>${/[?&]aa=0/.test(location.search) ? 'כבוי' : 'פועל'}</b></button>` +
             '<div class="note t">לחץ על כפתור אחד בכל פעם ובדוק אם ההבהוב נעלם</div>';
         document.body.appendChild(box);
         ['pointerdown', 'touchstart', 'mousedown', 'click'].forEach(ev => box.addEventListener(ev, e => e.stopPropagation(), { passive: true }));
         box.querySelector('.min').addEventListener('click', () => { box.classList.toggle('small'); box.querySelector('.min').textContent = box.classList.contains('small') ? '+' : '–'; });
         const show = t => { const b = box.querySelector(`[data-id="${t.id}"]`); b.classList.toggle('off', !t.on); b.querySelector('b').textContent = t.on ? 'פועל' : 'כבוי'; };
         box.querySelectorAll('button.t').forEach(b => b.addEventListener('click', () => {
+            if (b.dataset.id === 'aa') { location.href = location.pathname + (/[?&]aa=0/.test(location.search) ? '?debug=1' : '?debug=1&aa=0'); return; }
             if (b.dataset.id === 'all') { tests.forEach(t => { if (!t.on) { t.on = true; t.apply(true); show(t); } }); }
             else { const t = tests.find(x => x.id === b.dataset.id); t.on = !t.on; t.apply(t.on); show(t); }
             if (typeof idleShadowsDone !== 'undefined') idleShadowsDone = false;
@@ -7714,7 +7737,7 @@ window.addEventListener('DOMContentLoaded', () => {
             renderer.shadowMap.autoUpdate = false;
             // רענון כל 20 פריימים: אם משהו השתנה בתפריט (החלפת תותח, מודל שנטען) גם הצל מתעדכן
             if (!idleShadowsDone || ++idleFrame % 20 === 0) { renderer.shadowMap.needsUpdate = true; idleShadowsDone = true; }
-            renderer.render(scene, camera);
+            if (!window.__dbgNoRender) renderer.render(scene, camera);
             resLast = 0;
             return;
         }
