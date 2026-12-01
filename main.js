@@ -7647,6 +7647,62 @@ window.addEventListener('DOMContentLoaded', () => {
 
     let resChecked = (window.devicePixelRatio || 1) <= 1.5, resLast = 0, resAcc = 0, resFrames = 0, resWarm = 0;
 
+    // ================= גרסת בדיקה: פאנל כפתורים לאיתור ההבהוב =================
+    (function debugPanel() {
+        const tests = [];
+        const cannonMats = () => { const set = new Set(); cannonGroup.traverse(o => { if (o.isMesh && o.material && !Array.isArray(o.material) && o.material.isMeshStandardMaterial) set.add(o.material); }); return [...set]; };
+        const cannonMeshes = () => { const a = []; cannonGroup.traverse(o => { if (o.isMesh) a.push(o); }); return a; };
+        const remember = m => { if (!m.userData.dbg) m.userData.dbg = { obc: m.onBeforeCompile, env: m.envMap, envI: m.envMapIntensity, rough: m.roughness, metal: m.metalness }; return m.userData.dbg; };
+        function add(id, label, apply) { tests.push({ id, label, on: true, apply }); }
+        // 1. תוספות הקוד המיוחדות על חומרי התותח (קווי פאנלים, שריטות, אור קצה)
+        add('shader', 'קוד מיוחד בחומרים', on => cannonMats().forEach(m => { const d = remember(m);
+            m.onBeforeCompile = on ? d.obc : function () {}; m.customProgramCacheKey = on ? THREE.Material.prototype.customProgramCacheKey : () => 'dbg-plain'; m.needsUpdate = true; }));
+        // 2. החזרים מבריקים (מפת הסביבה + ברק)
+        add('shiny', 'החזרים מבריקים', on => cannonMats().forEach(m => { const d = remember(m);
+            m.envMap = on ? d.env : null; m.roughness = on ? d.rough : Math.max(d.rough, 0.75); m.metalness = on ? d.metal : Math.min(d.metal, 0.3); m.needsUpdate = true; }));
+        // 3. צל שהתותח מקבל על עצמו
+        add('selfshadow', 'צל על התותח עצמו', on => cannonMeshes().forEach(o => { if (o.userData.dbgRecv === undefined) o.userData.dbgRecv = o.receiveShadow;
+            o.receiveShadow = on ? o.userData.dbgRecv : false; if (o.material) o.material.needsUpdate = true; }));
+        // 4. כל הצללים בסצנה (מפת הצללים של השמש)
+        add('shadows', 'כל הצללים (שמש)', on => { sunLight.castShadow = on; scene.traverse(o => { if (o.material && !Array.isArray(o.material)) o.material.needsUpdate = true; }); });
+        // 5. הכתם הכהה שמתחת לתותח
+        add('blob', 'כתם צל מתחת לתותח', on => { cannonShadow.visible = on; cannonShadowSoft.visible = on; });
+        // 6. שכבת צבע קולנועית שמעל כל המסך (mix-blend)
+        add('grade', 'שכבת צבע מעל המסך', on => { cinematicGrade.style.display = on ? '' : 'none'; });
+        // 7. רזולוציה גבוהה
+        add('res', 'רזולוציה גבוהה', on => { renderer.setPixelRatio(on ? QUALITY.pixelRatio : 1); updateCameraForDevice(); });
+
+        const st = document.createElement('style');
+        st.textContent = `.dbg{position:fixed;left:8px;top:calc(env(safe-area-inset-top,0px) + 96px);z-index:200;width:178px;padding:8px;border-radius:12px;
+            background:rgba(10,8,6,.86);border:1px solid rgba(255,255,255,.25);font:600 12px Rubik,system-ui,sans-serif;color:#fff;direction:rtl;touch-action:manipulation}
+            .dbg h4{margin:0 0 6px;font-size:12px;color:#ffd23f;display:flex;justify-content:space-between;align-items:center}
+            .dbg button{all:unset;box-sizing:border-box;display:flex;justify-content:space-between;align-items:center;width:100%;padding:7px 8px;margin-top:5px;border-radius:8px;
+            background:rgba(255,255,255,.08);cursor:pointer}
+            .dbg button b{font-size:11px;padding:2px 7px;border-radius:999px;background:#2fc48a;color:#04210f}
+            .dbg button.off b{background:#e04a3a;color:#fff}
+            .dbg .min{all:unset;font-size:16px;padding:0 6px;cursor:pointer}
+            .dbg.small button.t{display:none}
+            .dbg .note{margin-top:6px;font-size:10px;font-weight:500;color:rgba(255,255,255,.6);line-height:1.3}`;
+        document.head.appendChild(st);
+        const box = document.createElement('div');
+        box.className = 'dbg';
+        box.innerHTML = '<h4><span>בדיקת הבהוב</span><button class="min" type="button">–</button></h4>' +
+            tests.map(t => `<button class="t" type="button" data-id="${t.id}"><span>${t.label}</span><b>פועל</b></button>`).join('') +
+            '<button class="t" type="button" data-id="all"><span>הכל חזרה לפועל</span><b>↺</b></button>' +
+            '<div class="note t">לחץ על כפתור אחד בכל פעם ובדוק אם ההבהוב נעלם</div>';
+        document.body.appendChild(box);
+        ['pointerdown', 'touchstart', 'mousedown', 'click'].forEach(ev => box.addEventListener(ev, e => e.stopPropagation(), { passive: true }));
+        box.querySelector('.min').addEventListener('click', () => { box.classList.toggle('small'); box.querySelector('.min').textContent = box.classList.contains('small') ? '+' : '–'; });
+        const show = t => { const b = box.querySelector(`[data-id="${t.id}"]`); b.classList.toggle('off', !t.on); b.querySelector('b').textContent = t.on ? 'פועל' : 'כבוי'; };
+        box.querySelectorAll('button.t').forEach(b => b.addEventListener('click', () => {
+            if (b.dataset.id === 'all') { tests.forEach(t => { if (!t.on) { t.on = true; t.apply(true); show(t); } }); }
+            else { const t = tests.find(x => x.id === b.dataset.id); t.on = !t.on; t.apply(t.on); show(t); }
+            if (typeof idleShadowsDone !== 'undefined') idleShadowsDone = false;
+            renderer.shadowMap.needsUpdate = true;
+        }));
+        window.__dbgTests = tests;
+    })();
+
     function animate(time) {
         requestAnimationFrame(animate);
         if (!isPaused) updateSkyTraffic(time);
