@@ -6755,6 +6755,7 @@ window.addEventListener('DOMContentLoaded', () => {
         M.dip = M.dipV = M.roll = M.rollV = M.pitch = M.pitchV = 0;
         M.prevX = null; M.prevVx = 0; M.rest = false;
         updateSuspensionMotion();
+        renderer.shadowMap.needsUpdate = true;   // הצל האמיתי על החול מתעדכן מיד למקום החדש (לא אחרי כמה פריימים)
     }
 
     function startGame() {
