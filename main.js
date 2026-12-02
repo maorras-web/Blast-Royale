@@ -1837,10 +1837,10 @@ window.addEventListener('DOMContentLoaded', () => {
     // (InstancedMesh, קריאת ציור אחת) שרצה לאורך מסלול הזחל לפי התנועה. רק הזחל שמול המצלמה נבנה:
     // הצד הרחוק מוסתר לגמרי מאחורי הגוף.
     // ==========================================================
-    const TANK_GLB = 'tank-cannon.glb?v=5';
-    const TANK_S = 1.341;                     // גודל הטנק: גובה זהה לתותח הקלאסי (מהקרקע עד קצה הקנים)
+    const TANK_GLB = 'tank-cannon.glb?v=7';
+    const TANK_S = 1.341;                     // גודל הטנק (גוף וגלגלים גדולים; קצה הקנים קצת מעל הקלאסי)
     const TANK_BARREL_X = 0.36;               // מיקום הקנים (יחידות המודל)
-    const TANK_MUZZLE_Y = 1.892;              // פתח הקנים
+    const TANK_MUZZLE_Y = 2.173;              // פתח הקנים
     const tankRig = new THREE.Group();        // הקרקע של המודל (y=-0.425) = הקרקע של התותח
     tankRig.scale.setScalar(TANK_S);
     tankRig.position.y = -TIRE_GROUND_DROP * (1 - TANK_S);
@@ -1855,10 +1855,10 @@ window.addEventListener('DOMContentLoaded', () => {
     const TANK_COLLIDERS = (function () {
         const S = TANK_S, y = v => -TIRE_GROUND_DROP + (v + 0.425) * S;
         return [
-            { ax: -2.0 * S, ay: y(0.20), bx: 2.0 * S, by: y(0.20), r: 0.62 * S },       // גוף + זחלים
-            { ax: -1.0 * S, ay: y(0.96), bx: 1.0 * S, by: y(0.96), r: 0.28 * S },       // צריח
-            { ax: -TANK_BARREL_X * S, ay: y(1.34), bx: -TANK_BARREL_X * S, by: y(1.86), r: 0.14 * S },
-            { ax: TANK_BARREL_X * S, ay: y(1.34), bx: TANK_BARREL_X * S, by: y(1.86), r: 0.14 * S }
+            { ax: -2.2 * S, ay: y(0.32), bx: 2.2 * S, by: y(0.32), r: 0.74 * S },       // גוף + זחלים
+            { ax: -1.0 * S, ay: y(1.24), bx: 1.0 * S, by: y(1.24), r: 0.27 * S },       // צריח
+            { ax: -TANK_BARREL_X * S, ay: y(1.62), bx: -TANK_BARREL_X * S, by: y(2.14), r: 0.14 * S },
+            { ax: TANK_BARREL_X * S, ay: y(1.62), bx: TANK_BARREL_X * S, by: y(2.14), r: 0.14 * S }
         ];
     })();
     function tankWheelMaterial(src) {
