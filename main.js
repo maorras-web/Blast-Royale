@@ -248,10 +248,9 @@ window.addEventListener('DOMContentLoaded', () => {
     // גווני תאורה לתותחים לפי המפה: שמיים מלמעלה, החזר אור מהקרקע מלמטה, ואור קצה
     const cannonTint = { sky: { value: new THREE.Color(0xffc890) }, ground: { value: new THREE.Color(0x6f9a48) }, rim: { value: new THREE.Color(0xffb060) } };
     function setCannonTint(sky, ground, rim) { cannonTint.sky.value.set(sky); cannonTint.ground.value.set(ground); cannonTint.rim.value.set(rim); }
-    let classicBlobRef = null, tankBlobRef = null, cannonLook = 'classic';   // צל רך מתחת לתותח, רק במפת טפט
+    let classicBlobRef = null, cannonLook = 'classic';   // צל רך מתחת לתותח, רק במפת טפט
     function updateWallpaperBlob() {
-        if (classicBlobRef) classicBlobRef.visible = mapUsesWallpaper && cannonLook === 'classic';
-        if (tankBlobRef) tankBlobRef.visible = mapUsesWallpaper && cannonLook === 'tank';
+        if (classicBlobRef) classicBlobRef.visible = mapUsesWallpaper && (cannonLook === 'classic' || cannonLook === 'armored');
     }
     let wallpaperTex = null;
     // התמונה מצוירת על משטח אחד שממלא את המסך, בצבעים המקוריים בדיוק (בלי עיבוד התאורה של הסצנה)
@@ -1759,14 +1758,14 @@ window.addEventListener('DOMContentLoaded', () => {
     // ==========================================
     // בחירת תותח: קלאסי, טנק, מרחף
     // ==========================================
-    const TANK_CANNON_PRICE = 250;
+    const ARMORED_CANNON_PRICE = 250;
     const HOVER_CANNON_PRICE = 500;
-    // מי שקנה בעבר את התותח שהוחלף מקבל את הטנק (שומר את הרכישה)
-    if (localStorage.getItem('bb3d_cannon_mk2_owned') === '1') { localStorage.setItem('bb3d_cannon_tank_owned', '1'); localStorage.removeItem('bb3d_cannon_mk2_owned'); }
-    let tankCannonOwned = localStorage.getItem('bb3d_cannon_tank_owned') === '1';
+    // מי שקנה בעבר את התותח שהוחלף מקבל את התותח המשוריין (שומר את הרכישה)
+    ['bb3d_cannon_mk2_owned', 'bb3d_cannon_tank_owned'].forEach(k => { if (localStorage.getItem(k) === '1') localStorage.setItem('bb3d_cannon_armored_owned', '1'); localStorage.removeItem(k); });
+    let armoredCannonOwned = localStorage.getItem('bb3d_cannon_armored_owned') === '1';
     let hoverCannonOwned = localStorage.getItem('bb3d_cannon_hover_owned') === '1';
     let activeCannon = localStorage.getItem('bb3d_active_cannon') || 'classic';
-    if (activeCannon === 'mk2') activeCannon = 'tank';
+    if (activeCannon === 'mk2' || activeCannon === 'tank') activeCannon = 'armored';
 
     // מפת השתקפות רכה (שמיים קרירים למעלה, קרקע כהה למטה, נקודת שמש חמה) לחומרי המתכת
     function createStudioEnvMap() {
@@ -1827,168 +1826,9 @@ window.addEventListener('DOMContentLoaded', () => {
             return m;
         };
         classicBlobRef = mkBlob(0.82, 0.82);
-        tankBlobRef = mkBlob(0.86, 0.62);
         updateWallpaperBlob();
     }
 
-    // ==========================================================
-    // הטנק (tank-cannon.glb, נבנה ב-Blender): גוף + צריח + שני קנים זקופים + זחלים.
-    // זול לציור: הגלגלים מסתובבים בשיידר (בלי חלקים נפרדים), חוליות הזחל הן רשת אחת משוכפלת
-    // (InstancedMesh, קריאת ציור אחת) שרצה לאורך מסלול הזחל לפי התנועה. רק הזחל שמול המצלמה נבנה:
-    // הצד הרחוק מוסתר לגמרי מאחורי הגוף.
-    // ==========================================================
-    const TANK_GLB = 'tank-cannon.glb?v=7';
-    const TANK_S = 1.341;                     // גודל הטנק (גוף וגלגלים גדולים; קצה הקנים קצת מעל הקלאסי)
-    const TANK_BARREL_X = 0.36;               // מיקום הקנים (יחידות המודל)
-    const TANK_MUZZLE_Y = 2.173;              // פתח הקנים
-    const tankRig = new THREE.Group();        // הקרקע של המודל (y=-0.425) = הקרקע של התותח
-    tankRig.scale.setScalar(TANK_S);
-    tankRig.position.y = -TIRE_GROUND_DROP * (1 - TANK_S);
-    tankRig.visible = false;
-    cannonGroup.add(tankRig);
-    tankBlobRef.scale.set(TANK_S, TANK_S, 1);   // כתם הצל גדל עם הטנק
-    const tankBody = new THREE.Group();       // גוף + צריח + קנים: מתנדנד קלות בהאצה ובבלימה
-    tankBody.position.y = 0.2;
-    tankRig.add(tankBody);
-    const tankRoll = { value: 0 };            // זווית הגלגול (בשיידר של הגלגלים)
-    const tank = { ready: false, barrels: null, links: [], path: null, pitch: 0, total: 0, prevX: 0, prevV: 0, rock: 0, recoil: 0 };
-    const TANK_COLLIDERS = (function () {
-        const S = TANK_S, y = v => -TIRE_GROUND_DROP + (v + 0.425) * S;
-        return [
-            { ax: -2.2 * S, ay: y(0.32), bx: 2.2 * S, by: y(0.32), r: 0.74 * S },       // גוף + זחלים
-            { ax: -1.0 * S, ay: y(1.24), bx: 1.0 * S, by: y(1.24), r: 0.27 * S },       // צריח
-            { ax: -TANK_BARREL_X * S, ay: y(1.62), bx: -TANK_BARREL_X * S, by: y(2.14), r: 0.14 * S },
-            { ax: TANK_BARREL_X * S, ay: y(1.62), bx: TANK_BARREL_X * S, by: y(2.14), r: 0.14 * S }
-        ];
-    })();
-    function tankWheelMaterial(src) {
-        const m = src.clone();
-        m.onBeforeCompile = sh => {
-            sh.uniforms.uRoll = tankRoll;
-            sh.vertexShader = 'attribute vec3 aWheel;\nuniform float uRoll;\n' + sh.vertexShader
-                .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
-                    float wa = uRoll * aWheel.z; float wc = cos(wa), ws = sin(wa);
-                    objectNormal.xy = vec2(wc * objectNormal.x - ws * objectNormal.y, ws * objectNormal.x + wc * objectNormal.y);`)
-                .replace('#include <begin_vertex>', `#include <begin_vertex>
-                    vec2 wp = transformed.xy - aWheel.xy;
-                    transformed.xy = aWheel.xy + vec2(wc * wp.x - ws * wp.y, ws * wp.x + wc * wp.y);`);
-        };
-        return m;
-    }
-    function applyTankGlb(gltf) {
-        const root = gltf.scene;
-        const get = n => root.getObjectByName(n);
-        const link = get('TK_Link');
-        if (!link || !get('TK_Hull') || !get('TK_TrackF_Wheels')) return;   // (only the camera side's tracks: the far side is hidden behind the hull)
-        const ex = link.userData || {};
-        // חומרים: מתכת עם השתקפות רכה. הטנק לא מטיל צל ממפת הצללים (הזחלים מוסתרים מתחת לשריון והצל נראה מנותק);
-        // כתם הצל הרך שמתחת לתותח מספיק וזול יותר
-        const mats = {};
-        root.traverse(o => {
-            if (!o.isMesh) return;
-            const m = o.material;
-            if (!mats[m.name]) {
-                m.envMap = studioEnv; m.envMapIntensity = m.name === 'TK_Armor' ? 0.55 : 0.3;
-                mats[m.name] = m;
-            }
-            o.castShadow = false;
-            o.receiveShadow = false;    // בלי צל של חלק על חלק (מרצד בתנועה)
-        });
-        tank.barrels = get('TK_Barrels');
-        ['TK_Hull', 'TK_Turret', 'TK_Barrels'].forEach(n => {
-            const o = get(n);
-            o.position.y -= 0.2;
-            tankBody.add(o);
-        });
-        tankRig.add(get('TK_TrackF'));
-        // גלגלים: לכל קודקוד מרכז הגלגל שלו (aWheel = x, y, 1/רדיוס) והשיידר מסובב אותו
-        const W = ex.wheels || [];
-        const centers = [];
-        for (let k = 0; k + 2 < W.length; k += 3) centers.push([W[k], W[k + 1], W[k + 2]]);
-        const wheelMats = {};
-        ['TK_TrackF_Wheels'].forEach(n => {
-            const o = get(n);
-            o.traverse(c => {
-                if (!c.isMesh) return;
-                const pos = c.geometry.attributes.position;
-                const aw = new Float32Array(pos.count * 3);
-                for (let v = 0; v < pos.count; v++) {
-                    const x = pos.getX(v);
-                    let best = 0, bd = 1e9;
-                    for (let k = 0; k < centers.length; k++) { const d = Math.abs(centers[k][0] - x); if (d < bd) { bd = d; best = k; } }
-                    aw[v * 3] = centers[best][0]; aw[v * 3 + 1] = centers[best][1]; aw[v * 3 + 2] = centers[best][2];
-                }
-                c.geometry.setAttribute('aWheel', new THREE.BufferAttribute(aw, 3));
-                const mn = c.material.name;
-                if (!wheelMats[mn]) wheelMats[mn] = tankWheelMaterial(c.material);
-                c.material = wheelMats[mn];
-                c.frustumCulled = false;
-            });
-            tankRig.add(o);
-        });
-        // חוליות הזחל: רשת אחת משוכפלת לאורך המסלול בכל צד
-        const P = ex.path || [];
-        const pts = [];
-        for (let k = 0; k + 1 < P.length; k += 2) pts.push([P[k], P[k + 1]]);
-        const cum = [0];
-        for (let k = 1; k <= pts.length; k++) {
-            const a = pts[k - 1], b = pts[k % pts.length];
-            cum.push(cum[k - 1] + Math.hypot(b[0] - a[0], b[1] - a[1]));
-        }
-        tank.path = pts; tank.cum = cum; tank.total = cum[cum.length - 1];
-        tank.pitch = ex.pitch || 0.0923;
-        const count = ex.count || Math.round(tank.total / tank.pitch);
-        const tz = ex.tz || 0.88;
-        [tz].forEach(z => {
-            const im = new THREE.InstancedMesh(link.geometry, link.material, count);
-            im.userData.z = z;
-            im.frustumCulled = false;
-            tankRig.add(im);
-            tank.links.push(im);
-        });
-        tank.ready = true;
-        updateTankTracks(0);
-        idleRedraw(30);
-    }
-    const _tm = new THREE.Matrix4();
-    function updateTankTracks(d) {
-        const pts = tank.path, cum = tank.cum, L = tank.total;
-        let s0 = (-d) % L; if (s0 < 0) s0 += L;
-        tank.links.forEach(im => {
-            let seg = 0;
-            for (let k = 0; k < im.count; k++) {
-                let s = s0 + k * tank.pitch; if (s >= L) s -= L;
-                if (k === 0 || s < cum[seg]) seg = 0;
-                while (seg < pts.length - 1 && cum[seg + 1] < s) seg++;
-                const a = pts[seg], b = pts[(seg + 1) % pts.length];
-                const len = cum[seg + 1] - cum[seg] || 1e-6, u = (s - cum[seg]) / len;
-                const tx = (b[0] - a[0]) / len, ty = (b[1] - a[1]) / len;
-                // x = along the loop, y = inward (-normal), z = across
-                _tm.set(tx, -ty, 0, a[0] + (b[0] - a[0]) * u,
-                        ty, tx, 0, a[1] + (b[1] - a[1]) * u,
-                        0, 0, 1, im.userData.z,
-                        0, 0, 0, 1);
-                im.setMatrixAt(k, _tm);
-            }
-            im.instanceMatrix.needsUpdate = true;
-        });
-    }
-    function updateTank() {
-        if (!tank.ready) return;
-        const d = cannonGroup.position.x / (CANNON_SCALE * TANK_S);   // דרך שנסעה (יחידות המודל)
-        const v = d - tank.prevX;
-        const a = v - tank.prevV;
-        tank.prevX = d; tank.prevV = v;
-        if (Math.abs(v) > 1e-5) { tankRoll.value = -d; updateTankTracks(d); }
-        // החרטום צולל קצת בבלימה ומתרומם בהאצה
-        tank.rock += (Math.max(-0.03, Math.min(0.03, a * 1.6)) - tank.rock) * 0.12;
-        tankBody.rotation.z = tank.rock;
-        // רתיעה: הקנים יורדים ונדחפים בחזרה
-        tank.barrels.position.y = -0.2 - cannonRecoil * 0.35;
-    }
-    if (typeof THREE.GLTFLoader !== 'undefined') {
-        new THREE.GLTFLoader().load(TANK_GLB, applyTankGlb, undefined, e => console.warn('tank-cannon.glb not loaded', e));
-    }
 
     // ==========================================================
     // התותח המרחף (HOVER): קל במיוחד לרינדור.
@@ -2278,7 +2118,7 @@ window.addEventListener('DOMContentLoaded', () => {
     function leaveSoloLook() {
         if (soloSavedVis) cannonGroup.children.forEach((c, i) => { if (i < soloSavedVis.length) c.visible = soloSavedVis[i]; });
         soloSavedVis = null;
-        [hoverRig, hoverGlow, hoverRing, hoverRing2, tankRig].forEach(o => { o.visible = false; });
+        [hoverRig, hoverGlow, hoverRing, hoverRing2].forEach(o => { o.visible = false; });
         updateWallpaperBlob();
     }
     function enterSoloLook(parts) {
@@ -2677,6 +2517,71 @@ window.addEventListener('DOMContentLoaded', () => {
         m.needsUpdate = true;
         return m;
     }
+    // ==========================================================
+    // התותח המשוריין (armored-cannon.glb): אותו שלד, גלגלים ומתלים של הקלאסי, עם גוף משוריין,
+    // קנים גבוהים על תושבת, כיסויי גלגלים וצבעים שחור-כחול. בזמן שהוא פעיל מחליפים רק את הגוף והקנים,
+    // מוסיפים את כיסויי הגלגלים, ומחליפים חומרים בחלקים המשותפים (צמיגים, חישוקים, זרועות, קפיצים).
+    // ==========================================================
+    const ARMORED_GLB = 'armored-cannon.glb?v=2';
+    const ARMORED_MUZZLE_Y = 3.10;            // פתח הקנים של התותח המשוריין (במודל)
+    const classicParts = { body: null, barrels: null };
+    const armored = { ready: false, body: null, barrels: null, barrelsY: 0, fenders: [], swaps: [] };
+    function applyArmoredLook(on) {
+        if (!armored.ready) return;
+        if (classicParts.body) classicParts.body.visible = !on;
+        if (classicParts.barrels) classicParts.barrels.visible = !on;
+        armored.body.visible = on;
+        armored.barrels.visible = on;
+        armored.fenders.forEach(f => { f.visible = on; });
+        armored.swaps.forEach(w => { w.mesh.material = on ? w.armored : w.classic; });
+        idleRedraw(30);
+    }
+    function applyArmoredGlb(gltf) {
+        if (!classicGlbActive) return;
+        const root = gltf.scene;
+        const body = root.getObjectByName('CL_Body'), bars = root.getObjectByName('CL_Barrels');
+        if (!body || !bars) return;
+        const mats = {};
+        root.traverse(o => {
+            if (!o.isMesh) return;
+            let m = o.material;
+            if (!mats[m.name]) {
+                if (m.name === 'AR_Glow') m = new THREE.MeshBasicMaterial({ color: 0xc8ecff });   // פסי האור: בהירים בלי תאורה
+                else { m.envMap = studioEnv; m.envMapIntensity = m.name === 'AR_Blue' || m.name === 'CL_Ring' ? 0.6 : m.name === 'AR_Slate' ? 0.22 : 0.4; }
+                mats[m.name] = m;
+            }
+            o.material = mats[m.name];
+            // פרטים קטנים (ברגים, פסי אור) לא מטילים צל; שום חלק לא מקבל צל של חלק אחר (מרצד בתנועה)
+            o.castShadow = !(m.name === 'AR_Rivet' || m.name === 'AR_Glow');
+            o.receiveShadow = false;
+        });
+        // גוף: בתוך מתקן המתלים, באותו מקום בדיוק כמו גוף הקלאסי
+        body.position.set(0, -BODY_PIVOT_Y, 0);
+        body.visible = false;
+        bodyRig.add(body);
+        armored.body = body;
+        // קנים: בתוך מכלול הרתיעה, באותו מקום כמו קני הקלאסי (הרתיעה שלהם כלפי מטה, לתוך התושבת)
+        if (classicParts.barrels) bars.position.copy(classicParts.barrels.position);
+        bars.visible = false;
+        barrelAssembly.add(bars);
+        armored.barrels = bars; armored.barrelsY = bars.position.y;
+        // כיסויי הגלגלים: מחוברים לעמודי הגלגלים (לא קופצים עם הגוף)
+        root.children.slice().forEach(o => {
+            if (!/^CL_SusFender_/.test(o.name)) return;
+            o.visible = false;
+            cannonGroup.add(o);
+            armored.fenders.push(o);
+        });
+        // חלקים משותפים: אותה צורה, צבע אחר
+        cannonGroup.traverse(o => {
+            if (!o.isMesh || !o.userData.glbMat) return;
+            const am = mats[o.userData.glbMat];
+            if (am && o.parent !== bars && o !== body && !armored.fenders.includes(o)) armored.swaps.push({ mesh: o, classic: o.material, armored: am });
+        });
+        armored.ready = true;
+        applyArmoredLook(activeCannon === 'armored');
+        window.__armoredGlb = true;
+    }
     let classicGlbActive = false;
     function applyClassicGlb(gltf) {
         idleRedraw(30);
@@ -2726,11 +2631,13 @@ window.addEventListener('DOMContentLoaded', () => {
         });
         glbBody.position.set(0, -BODY_PIVOT_Y, 0);
         bodyRig.add(glbBody);
+        classicParts.body = glbBody;
         classicBodyParts.push(glbBody);
         // ---- קנים: בתוך מכלול הרתיעה, באותו מקום בדיוק
         barrelAssembly.remove(barrelMesh);
         glbBarrels.position.set(-barrelAssembly.position.x, -barrelAssembly.position.y - BODY_PIVOT_Y, -barrelAssembly.position.z);
         barrelAssembly.add(glbBarrels);
+        classicParts.barrels = glbBarrels;
         // ---- גלגלים: הגלגל מ-Blender נכנס לקבוצת הצמיג של כל גלגל (ממשיך להסתובב)
         wheelOuter_smooth.forEach(sw => {
             sw.tire.children.slice().forEach(c => sw.tire.remove(c));
@@ -2776,6 +2683,7 @@ window.addEventListener('DOMContentLoaded', () => {
         suspensionMotion.rest = false;
         window.__classicGlb = true;
         if (activeCannon !== 'classic') { leaveSoloLook(); setActiveCannon(activeCannon); }
+        new THREE.GLTFLoader().load(ARMORED_GLB, applyArmoredGlb, undefined, e => console.warn('armored-cannon.glb not loaded', e));
     }
     if (typeof THREE.GLTFLoader !== 'undefined') {
         new THREE.GLTFLoader().load(CLASSIC_GLB, applyClassicGlb, undefined, e => console.warn('classic-cannon.glb not loaded', e));
@@ -2784,10 +2692,10 @@ window.addEventListener('DOMContentLoaded', () => {
     function setActiveCannon(type) {
         idleRedraw(30);
         leaveSoloLook();
-        activeCannon = type === 'tank' && tankCannonOwned ? 'tank' : (type === 'hover' && hoverCannonOwned ? 'hover' : 'classic');
+        activeCannon = type === 'armored' && armoredCannonOwned ? 'armored' : (type === 'hover' && hoverCannonOwned ? 'hover' : 'classic');
         cannonLook = activeCannon;
+        applyArmoredLook(activeCannon === 'armored');
         if (activeCannon === 'hover') enterSoloLook([hoverRig, hoverGlow, hoverRing, hoverRing2]);
-        else if (activeCannon === 'tank') enterSoloLook([tankRig, tankBlobRef]);
         else updateWallpaperBlob();
         localStorage.setItem('bb3d_active_cannon', activeCannon);
     }
@@ -3048,8 +2956,8 @@ window.addEventListener('DOMContentLoaded', () => {
     const INV_ITEMS = [
         { kind: 'cannon', id: 'classic', name: 'Classic', icon: '⚙️', color: '#facc15', tag: 'CANNON',
           desc: 'The reliable twin-barrel cannon. Balanced, steady and easy to control.' },
-        { kind: 'cannon', id: 'tank', name: 'Titan Tank', icon: '🛡️', color: '#4f7cff', tag: 'CANNON',
-          desc: 'Heavy tracked tank with twin upright cannons and thick blue armor. Rolls steady on two wide tracks.' },
+        { kind: 'cannon', id: 'armored', name: 'Armored Cannon', icon: '🛡️', color: '#4f7cff', tag: 'CANNON',
+          desc: 'The classic rover in black and blue battle armor: riveted plates, an armored dome and long twin guns on a heavy mount.' },
         { kind: 'cannon', id: 'hover', name: 'Hover Cannon', icon: '🛸', color: '#4ff0d8', tag: 'CANNON',
           desc: 'An alien flying saucer that glides above the sand on a cushion of green light. No wheels, no friction, pure speed.' },
         { kind: 'weapon', id: 'standard', name: 'Standard', icon: '🔫', color: '#fbbf24', tag: 'WEAPON',
@@ -3068,8 +2976,8 @@ window.addEventListener('DOMContentLoaded', () => {
 
     function invItemState(item) {
         if (item.kind === 'cannon') {
-            const price = item.id === 'tank' ? TANK_CANNON_PRICE : item.id === 'hover' ? HOVER_CANNON_PRICE : 0;
-            const owned = item.id === 'tank' ? tankCannonOwned : item.id === 'hover' ? hoverCannonOwned : true;
+            const price = item.id === 'armored' ? ARMORED_CANNON_PRICE : item.id === 'hover' ? HOVER_CANNON_PRICE : 0;
+            const owned = item.id === 'armored' ? armoredCannonOwned : item.id === 'hover' ? hoverCannonOwned : true;
             const equipped = activeCannon === item.id || (item.id === 'classic' && activeCannon === 'classic');
             return { owned, equipped, price };
         }
@@ -3078,15 +2986,15 @@ window.addEventListener('DOMContentLoaded', () => {
     }
 
     function selectOrBuyCannon(id) {
-        if (id === 'tank') {
-            if (!tankCannonOwned) {
-                if (coins < TANK_CANNON_PRICE) return;
-                coins -= TANK_CANNON_PRICE;
-                tankCannonOwned = true;
-                localStorage.setItem('bb3d_cannon_tank_owned', '1');
+        if (id === 'armored') {
+            if (!armoredCannonOwned) {
+                if (coins < ARMORED_CANNON_PRICE) return;
+                coins -= ARMORED_CANNON_PRICE;
+                armoredCannonOwned = true;
+                localStorage.setItem('bb3d_cannon_armored_owned', '1');
                 localStorage.setItem('bb3d_coins', coins);
             }
-            setActiveCannon('tank');
+            setActiveCannon('armored');
         } else if (id === 'hover') {
             if (!hoverCannonOwned) {
                 if (coins < HOVER_CANNON_PRICE) return;
@@ -4841,6 +4749,14 @@ window.addEventListener('DOMContentLoaded', () => {
         { ax: -0.37, ay: 2.55, bx: -0.37, by: 2.55, r: 0.20 }, // קנה שמאל
         { ax: 0.37, ay: 2.55, bx: 0.37, by: 2.55, r: 0.20 }    // קנה ימין
     ];
+    // התותח המשוריין: אותו גוף וגלגלים (כולל כיסויי הגלגלים), קנים גבוהים יותר
+    const ARMORED_COLLIDERS = [
+        CANNON_COLLIDERS[0],
+        { ax: -WHEEL_X, ay: WHEEL_Y, bx: -WHEEL_X, by: WHEEL_Y, r: 0.70 },
+        { ax: WHEEL_X, ay: WHEEL_Y, bx: WHEEL_X, by: WHEEL_Y, r: 0.70 },
+        { ax: -0.35, ay: 2.30, bx: -0.35, by: 3.02, r: 0.16 },
+        { ax: 0.35, ay: 2.30, bx: 0.35, by: 3.02, r: 0.16 }
+    ];
 
     // אזורי פגיעה של החללית: מותאמים לצורה האמיתית שלה (הגוף, הכיפה והקנים), לא לצורה של התותח הקלאסי.
     const HOVER_COLLIDERS = (function () {
@@ -4949,7 +4865,7 @@ window.addEventListener('DOMContentLoaded', () => {
         let impact = 0;
 
         const isHover = activeCannon === 'hover';
-        const cols = isHover ? HOVER_COLLIDERS : activeCannon === 'tank' ? TANK_COLLIDERS : CANNON_COLLIDERS;
+        const cols = isHover ? HOVER_COLLIDERS : activeCannon === 'armored' ? ARMORED_COLLIDERS : CANNON_COLLIDERS;
         for (const c of cols) {
             const ax = cx + c.ax * s, ay = cy + c.ay * s;
             const bx = cx + c.bx * s, by = cy + c.by * s;
@@ -6642,7 +6558,7 @@ window.addEventListener('DOMContentLoaded', () => {
             const sc = nextStarCost(activeWeapon);
             if (sc !== null) goals.push({ label: `${WEAPONS[activeWeapon].name} → ★${getStars(activeWeapon) + 1}`, cost: sc });
         }
-        if (!tankCannonOwned) goals.push({ label: 'Titan Tank', cost: TANK_CANNON_PRICE });
+        if (!armoredCannonOwned) goals.push({ label: 'Armored Cannon', cost: ARMORED_CANNON_PRICE });
         if (!hoverCannonOwned) goals.push({ label: 'Hover Cannon', cost: HOVER_CANNON_PRICE });
         const unaffordable = goals.filter(g => g.cost > coins).sort((a, b) => (a.cost - coins) - (b.cost - coins));
         if (unaffordable.length) return unaffordable[0];            // הכי קרוב להשגה
@@ -6955,13 +6871,14 @@ window.addEventListener('DOMContentLoaded', () => {
         cannonRecoil *= 0.78;
 
         // רתיעה מכנית של מכלול הקנים - בנוסף לתנועת הגוף.
+        const isArmored = activeCannon === 'armored';
         barrelAssembly.position.z +=
-            ((-cannonRecoil * 0.65) - barrelAssembly.position.z) * 0.35;
+            ((isArmored ? 0 : -cannonRecoil * 0.65) - barrelAssembly.position.z) * 0.35;
+        if (armored.ready) armored.barrels.position.y = armored.barrelsY - (isArmored ? cannonRecoil * 0.30 : 0);   // הקנים המשוריינים נרתעים כלפי מטה לתוך התושבת
 
         // הגלגלים נשארים על הקרקע; הגוף הוא זה שצולל ומתרומם על המתלים.
         cannonGroup.position.y = getCannonBaseY();
         if (activeCannon === 'hover') updateHoverCannon(time, targetX - cannonGroup.position.x);
-        else if (activeCannon === 'tank') updateTank();
         else updateSuspensionMotion();
 
         // ======================================
@@ -6975,7 +6892,7 @@ window.addEventListener('DOMContentLoaded', () => {
         const wheelRadius = 0.60 * CANNON_SCALE;
         const spinAmount = wheelRadius > 0.001 ? wheelTravel / wheelRadius : 0;
 
-        if (activeCannon === 'classic') cannonWheels.forEach(wheelOuter => {
+        if (activeCannon !== 'hover') cannonWheels.forEach(wheelOuter => {
             if (wheelOuter.userData.spinGroup && Math.abs(spinAmount) > 0.000001) {
                 wheelOuter.userData.spinGroup.rotation.z -= spinAmount;
             }
@@ -6989,9 +6906,9 @@ window.addEventListener('DOMContentLoaded', () => {
         {
             // מיקום הקנים של התותח הפעיל
             let muzzleXs, muzzleY;
-            if (activeCannon === 'tank') {
-                muzzleY = cannonGroup.position.y + (tankRig.position.y + TANK_MUZZLE_Y * TANK_S) * CANNON_SCALE;
-                muzzleXs = [-1, 1].map(sd => cannonGroup.position.x + sd * TANK_BARREL_X * TANK_S * CANNON_SCALE);
+            if (activeCannon === 'armored' && armored.ready) {
+                muzzleY = cannonGroup.position.y + ARMORED_MUZZLE_Y * CANNON_SCALE;
+                muzzleXs = [cannonGroup.position.x - 0.35 * CANNON_SCALE, cannonGroup.position.x + 0.35 * CANNON_SCALE];
             } else if (activeCannon === 'hover') {
                 muzzleY = cannonGroup.position.y + (hoverRig.position.y + HV_MUZZLE_Y * HV_SIZE) * CANNON_SCALE;
                 muzzleXs = [cannonGroup.position.x - HV_BARREL_X * HV_SIZE * CANNON_SCALE, cannonGroup.position.x + HV_BARREL_X * HV_SIZE * CANNON_SCALE];
