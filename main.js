@@ -1838,7 +1838,7 @@ window.addEventListener('DOMContentLoaded', () => {
     // הצד הרחוק מוסתר לגמרי מאחורי הגוף.
     // ==========================================================
     const TANK_GLB = 'tank-cannon.glb?v=2';
-    const TANK_S = 1.4;                       // גודל הטנק ביחס לתותח הקלאסי (1.4 = גובה ונוכחות כמו הקלאסי)
+    const TANK_S = 1.15;                      // גודל הטנק ביחס לתותח הקלאסי
     const TANK_BARREL_X = 0.30;               // מיקום הקנים (יחידות המודל)
     const TANK_MUZZLE_Y = 1.645;              // פתח הקנים
     const tankRig = new THREE.Group();        // הקרקע של המודל (y=-0.425) = הקרקע של התותח
@@ -1846,7 +1846,6 @@ window.addEventListener('DOMContentLoaded', () => {
     tankRig.position.y = -TIRE_GROUND_DROP * (1 - TANK_S);
     tankRig.visible = false;
     cannonGroup.add(tankRig);
-    tankBlobRef.scale.set(TANK_S, TANK_S, 1);   // כתם הצל גדל עם הטנק
     const tankBody = new THREE.Group();       // גוף + צריח + קנים: מתנדנד קלות בהאצה ובבלימה
     tankBody.position.y = 0.2;
     tankRig.add(tankBody);
