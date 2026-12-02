@@ -2587,7 +2587,7 @@ window.addEventListener('DOMContentLoaded', () => {
     // המתלים, הרתיעה, סיבוב הגלגלים והירי ממשיכים לעבוד כמו קודם - רק הצורה מוחלפת.
     // אם הקובץ לא נטען (אין רשת וכו'), נשאר התותח הישן שנבנה בקוד.
     // ==========================================================
-    const CLASSIC_GLB = 'classic-cannon.glb?v=8';
+    const CLASSIC_GLB = 'classic-cannon.glb?v=9';
     function classicGlbMat(src, hex, opts, plain) {
         const m = src.clone();
         m.vertexColors = false;
@@ -2697,6 +2697,20 @@ window.addEventListener('DOMContentLoaded', () => {
             CL_FrameDark: classicGlbMat(suspensionDarkMetalMat, 0x1a1f27, null, true),
             CL_Coil: suspensionRubberMat
         };
+        // הצללה 'אפויה' מ-Blender (צבע לכל נקודה במודל): חריצים ופינות כהים יותר, כמו ברינדור של Blender.
+        // מחושב מראש, אז בזמן המשחק זה כמעט בחינם. רק אם הקובץ באמת כולל את ההצללה (אחרת הכל היה יוצא שחור)
+        if (glbBody.geometry && glbBody.geometry.attributes.color) {
+            Object.keys(mats).forEach(k => {
+                let m = mats[k];
+                if (m === darkMetalMat || m === hubDarkMat || m === suspensionRubberMat) {   // חומרים משותפים עם חלקים אחרים: עותק
+                    const c = m.clone();
+                    c.onBeforeCompile = m.onBeforeCompile; c.extensions = Object.assign({}, m.extensions);
+                    if (m.customProgramCacheKey) c.customProgramCacheKey = m.customProgramCacheKey;
+                    mats[k] = m = c;
+                }
+                m.vertexColors = true; m.needsUpdate = true;
+            });
+        }
         root.traverse(o => {
             if (!o.isMesh) return;
             const nm = o.material && o.material.name;
