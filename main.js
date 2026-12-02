@@ -1837,8 +1837,8 @@ window.addEventListener('DOMContentLoaded', () => {
     // (InstancedMesh, קריאת ציור אחת) שרצה לאורך מסלול הזחל לפי התנועה. רק הזחל שמול המצלמה נבנה:
     // הצד הרחוק מוסתר לגמרי מאחורי הגוף.
     // ==========================================================
-    const TANK_GLB = 'tank-cannon.glb?v=2';
-    const TANK_S = 1.4;                       // גודל הטנק ביחס לתותח הקלאסי (1.4 = גובה ונוכחות כמו הקלאסי)
+    const TANK_GLB = 'tank-cannon.glb?v=3';
+    const TANK_S = 1.5;                       // גודל הטנק: 1.5 = גובה זהה לתותח הקלאסי (מהקרקע עד קצה הקנים)
     const TANK_BARREL_X = 0.30;               // מיקום הקנים (יחידות המודל)
     const TANK_MUZZLE_Y = 1.645;              // פתח הקנים
     const tankRig = new THREE.Group();        // הקרקע של המודל (y=-0.425) = הקרקע של התותח
