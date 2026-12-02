@@ -1837,10 +1837,10 @@ window.addEventListener('DOMContentLoaded', () => {
     // (InstancedMesh, קריאת ציור אחת) שרצה לאורך מסלול הזחל לפי התנועה. רק הזחל שמול המצלמה נבנה:
     // הצד הרחוק מוסתר לגמרי מאחורי הגוף.
     // ==========================================================
-    const TANK_GLB = 'tank-cannon.glb?v=3';
-    const TANK_S = 1.5;                       // גודל הטנק: 1.5 = גובה זהה לתותח הקלאסי (מהקרקע עד קצה הקנים)
-    const TANK_BARREL_X = 0.30;               // מיקום הקנים (יחידות המודל)
-    const TANK_MUZZLE_Y = 1.645;              // פתח הקנים
+    const TANK_GLB = 'tank-cannon.glb?v=5';
+    const TANK_S = 1.341;                     // גודל הטנק: גובה זהה לתותח הקלאסי (מהקרקע עד קצה הקנים)
+    const TANK_BARREL_X = 0.36;               // מיקום הקנים (יחידות המודל)
+    const TANK_MUZZLE_Y = 1.892;              // פתח הקנים
     const tankRig = new THREE.Group();        // הקרקע של המודל (y=-0.425) = הקרקע של התותח
     tankRig.scale.setScalar(TANK_S);
     tankRig.position.y = -TIRE_GROUND_DROP * (1 - TANK_S);
@@ -1855,10 +1855,10 @@ window.addEventListener('DOMContentLoaded', () => {
     const TANK_COLLIDERS = (function () {
         const S = TANK_S, y = v => -TIRE_GROUND_DROP + (v + 0.425) * S;
         return [
-            { ax: -1.85 * S, ay: y(0.05), bx: 1.85 * S, by: y(0.05), r: 0.48 * S },     // גוף + זחלים
-            { ax: -0.85 * S, ay: y(0.62), bx: 0.85 * S, by: y(0.62), r: 0.30 * S },     // צריח
-            { ax: -TANK_BARREL_X * S, ay: y(0.95), bx: -TANK_BARREL_X * S, by: y(1.60), r: 0.12 * S },
-            { ax: TANK_BARREL_X * S, ay: y(0.95), bx: TANK_BARREL_X * S, by: y(1.60), r: 0.12 * S }
+            { ax: -2.0 * S, ay: y(0.20), bx: 2.0 * S, by: y(0.20), r: 0.62 * S },       // גוף + זחלים
+            { ax: -1.0 * S, ay: y(0.96), bx: 1.0 * S, by: y(0.96), r: 0.28 * S },       // צריח
+            { ax: -TANK_BARREL_X * S, ay: y(1.34), bx: -TANK_BARREL_X * S, by: y(1.86), r: 0.14 * S },
+            { ax: TANK_BARREL_X * S, ay: y(1.34), bx: TANK_BARREL_X * S, by: y(1.86), r: 0.14 * S }
         ];
     })();
     function tankWheelMaterial(src) {
