@@ -248,8 +248,11 @@ window.addEventListener('DOMContentLoaded', () => {
     // גווני תאורה לתותחים לפי המפה: שמיים מלמעלה, החזר אור מהקרקע מלמטה, ואור קצה
     const cannonTint = { sky: { value: new THREE.Color(0xffc890) }, ground: { value: new THREE.Color(0x6f9a48) }, rim: { value: new THREE.Color(0xffb060) } };
     function setCannonTint(sky, ground, rim) { cannonTint.sky.value.set(sky); cannonTint.ground.value.set(ground); cannonTint.rim.value.set(rim); }
-    let classicBlobRef = null, cannonLookIsMk2 = false;   // צל רך מתחת לתותח הקלאסי, רק במפת טפט
-    function updateWallpaperBlob() { if (classicBlobRef) classicBlobRef.visible = mapUsesWallpaper && !cannonLookIsMk2; }
+    let classicBlobRef = null, tankBlobRef = null, cannonLook = 'classic';   // צל רך מתחת לתותח, רק במפת טפט
+    function updateWallpaperBlob() {
+        if (classicBlobRef) classicBlobRef.visible = mapUsesWallpaper && cannonLook === 'classic';
+        if (tankBlobRef) tankBlobRef.visible = mapUsesWallpaper && cannonLook === 'tank';
+    }
     let wallpaperTex = null;
     // התמונה מצוירת על משטח אחד שממלא את המסך, בצבעים המקוריים בדיוק (בלי עיבוד התאורה של הסצנה)
     const wallpaperMat = new THREE.ShaderMaterial({
@@ -354,9 +357,8 @@ window.addEventListener('DOMContentLoaded', () => {
     // 4. עיצוב התותח - 3D DETAIL PASS
     // ==========================================
     const cannonGroup = new THREE.Group();
-    // גודל התותח. הנובה גדול יותר (כמו בתמונת המטרה, שבה התותח תופס את רוב רוחב המסך).
+    // גודל התותח
     const CANNON_BASE_SCALE = 1.14;
-    const NOVA_SIZE_BOOST = 0.76;      // אפשר לשחק: 1.0 = כמו הקלאסי, 1.5 = הכי קרוב לתמונה
     let CANNON_SCALE = CANNON_BASE_SCALE;
 
     // גוף תלת-ממדי עם קצוות מעוגלים.
@@ -1247,14 +1249,6 @@ window.addEventListener('DOMContentLoaded', () => {
     wheelDishGeo.scale(CLASSIC_RIM_R, CLASSIC_RIM_R, 1.3);
 
     // ---- חומרים ----
-    const wheelRubberMat = new THREE.MeshStandardMaterial({
-        color: 0xffffff,
-        vertexColors: true,
-        roughness: wheelEnvMap ? 0.58 : 0.85,
-        metalness: 0.0,
-        envMap: wheelEnvMap,
-        envMapIntensity: 0.55
-    });
 
     const chromeMat = new THREE.MeshStandardMaterial({
         color: 0x969ea4,
@@ -1280,20 +1274,17 @@ window.addEventListener('DOMContentLoaded', () => {
         gunmetalMat.color.setHex(0x1a1f23);
     }
 
-    const nvTireMat = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.82, metalness: 0.0 });
-    const hubSteelMat = new THREE.MeshStandardMaterial({ color: 0x9aa0a6, roughness: 0.50, metalness: 0.62 });
+    const rubberTireMat = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.82, metalness: 0.0 });
     const hubDarkMat = new THREE.MeshStandardMaterial({ color: 0x07080a, roughness: 0.5, metalness: 0.5 });
-    const hubBoltGeo = new THREE.CylinderGeometry(0.035, 0.035, 0.04, 6);
-    const nvRingMat = new THREE.MeshStandardMaterial({ color: 0x080605, roughness: 0.8, metalness: 0.0 });
-    const nvTreadMat = new THREE.MeshStandardMaterial({ color: 0x090908, roughness: 0.85, metalness: 0.0 });
+    const rubberTreadMat = new THREE.MeshStandardMaterial({ color: 0x090908, roughness: 0.85, metalness: 0.0 });
     // צמיג הקלאסי: גומי אפור-כהה מאובק (כמו בתמונת ההמחשה) במקום חום
-    const classicTireMat = nvTireMat.clone(); classicTireMat.color.setHex(0xaab8cc);
-    const classicTreadMat = nvTreadMat.clone(); classicTreadMat.color.setHex(0x23272c); classicTreadMat.roughness = 0.9;
-    const MK2_TREAD_N = 18;            // פקעות בכל שורה
-    const MK2_TREAD_ROWS = [-0.20, 0.0, 0.20];   // שלוש שורות לרוחב הצמיג, מתחלפות
-    const nvTireGeo = new THREE.TorusGeometry(TIRE_MAJOR_R, TIRE_MINOR_R, 16, 44);
+    const classicTireMat = rubberTireMat.clone(); classicTireMat.color.setHex(0xaab8cc);
+    const classicTreadMat = rubberTreadMat.clone(); classicTreadMat.color.setHex(0x23272c); classicTreadMat.roughness = 0.9;
+    const TREAD_N = 18;            // פקעות בכל שורה
+    const TREAD_ROWS = [-0.20, 0.0, 0.20];   // שלוש שורות לרוחב הצמיג, מתחלפות
+    const tireTorusGeo = new THREE.TorusGeometry(TIRE_MAJOR_R, TIRE_MINOR_R, 16, 44);
     {
-        const pos = nvTireGeo.attributes.position;
+        const pos = tireTorusGeo.attributes.position;
         const col = new Float32Array(pos.count * 3);
         const TREAD_BLOCKS = 26;
         for (let ci = 0; ci < pos.count; ci++) {
@@ -1330,30 +1321,30 @@ window.addEventListener('DOMContentLoaded', () => {
             col[ci * 3] = 0.030 * shade * jit; col[ci * 3 + 1] = 0.028 * shade * jit; col[ci * 3 + 2] = 0.027 * shade * jit;
         }
         pos.needsUpdate = true;
-        nvTireGeo.computeVertexNormals();
-        nvTireGeo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+        tireTorusGeo.computeVertexNormals();
+        tireTorusGeo.setAttribute('color', new THREE.BufferAttribute(col, 3));
     }
-    const mk2TreadGeo = taperedBox(0.22, 0.14, 0.17, 'y', 0.78);   // שן אחיזה בולטת (בלוק מחורץ)
-    // בונה גומי חלק ונפוח עם שיני אחיזה נמוכות (משמש גם את הנובה וגם את הקלאסי). W = יחס הרוחב של הצמיג.
-    function addNvRubber(smoothTire, W, tireMat = nvTireMat, treadMat = nvTreadMat) {
-        const smoothTorus = new THREE.Mesh(nvTireGeo, tireMat);
+    const treadGeo = taperedBox(0.22, 0.14, 0.17, 'y', 0.78);   // שן אחיזה בולטת (בלוק מחורץ)
+    // בונה גומי חלק ונפוח עם שיני אחיזה נמוכות. W = יחס הרוחב של הצמיג.
+    function addRubberTire(smoothTire, W, tireMat = rubberTireMat, treadMat = rubberTreadMat) {
+        const smoothTorus = new THREE.Mesh(tireTorusGeo, tireMat);
         smoothTorus.scale.z = W;
         smoothTorus.castShadow = true;
         smoothTorus.receiveShadow = true;
         smoothTire.add(smoothTorus);
         const TIRE_W = W;
-        const treadMesh = new THREE.InstancedMesh(mk2TreadGeo, treadMat, MK2_TREAD_N * MK2_TREAD_ROWS.length);
+        const treadMesh = new THREE.InstancedMesh(treadGeo, treadMat, TREAD_N * TREAD_ROWS.length);
         const treadDummy = new THREE.Object3D();
         treadDummy.rotation.order = 'ZXY';
         let treadIdx = 0;
-        MK2_TREAD_ROWS.forEach((rz, ri) => {
+        TREAD_ROWS.forEach((rz, ri) => {
             // רדיוס פני הצמיג בגובה הזה לרוחב, ונטיית הפני (שיני הכתף נוטות החוצה ועוטפות את הכתף)
             const sN = Math.min(Math.abs(rz) / (TIRE_W * TIRE_MINOR_R), 0.97);
             const cN = Math.pow(1 - Math.pow(sN, 2.5), 0.4);
             const surfR = TIRE_MAJOR_R + TIRE_MINOR_R * cN;
             const tilt = Math.atan(Math.pow(sN / Math.max(cN, 0.05), 1.5) / TIRE_W) * Math.sign(rz);
-            for (let ti = 0; ti < MK2_TREAD_N; ti++) {
-                const ta = (ti + (ri % 2 ? 0.5 : 0)) * (Math.PI * 2 / MK2_TREAD_N);
+            for (let ti = 0; ti < TREAD_N; ti++) {
+                const ta = (ti + (ri % 2 ? 0.5 : 0)) * (Math.PI * 2 / TREAD_N);
                 treadDummy.position.set(Math.cos(ta) * (surfR + 0.012), Math.sin(ta) * (surfR + 0.012), rz);
                 treadDummy.rotation.set(tilt, 0, ta - Math.PI / 2);
                 treadDummy.updateMatrix();
@@ -1370,10 +1361,10 @@ window.addEventListener('DOMContentLoaded', () => {
             const cb = (Rb - TIRE_MAJOR_R) / TIRE_MINOR_R;
             const zFace = Math.pow(1 - Math.pow(Math.abs(cb), 2.5), 0.4) * TIRE_MINOR_R * TIRE_W;
             [1, -1].forEach(hs => {
-                const sideMesh = new THREE.InstancedMesh(hs > 0 ? sideGeoP : sideGeoN, treadMat, MK2_TREAD_N);
+                const sideMesh = new THREE.InstancedMesh(hs > 0 ? sideGeoP : sideGeoN, treadMat, TREAD_N);
                 const sd = new THREE.Object3D();
-                for (let bi = 0; bi < MK2_TREAD_N; bi++) {
-                    const ba = (bi + 0.25) * (Math.PI * 2 / MK2_TREAD_N);
+                for (let bi = 0; bi < TREAD_N; bi++) {
+                    const ba = (bi + 0.25) * (Math.PI * 2 / TREAD_N);
                     sd.position.set(Math.cos(ba) * Rb, Math.sin(ba) * Rb, hs * (zFace - 0.012));
                     sd.rotation.set(0, 0, ba - Math.PI / 2);
                     sd.updateMatrix();
@@ -1386,9 +1377,6 @@ window.addEventListener('DOMContentLoaded', () => {
         }
     }
 
-    // תותח נובה מופשט: בלי זרועות ההשעיה, בלי דיסקיות הבלם ובלי כיסוי המרכז של הג'אנט (לא הכרחיים ויקרים: ~21 אלף משולשים).
-    // false = מחזיר הכל כמו קודם.
-    const NOVA_SIMPLE = true;
     const wheelOuter_smooth = [];
 
     wheelPositions.forEach(pos => {
@@ -1399,47 +1387,11 @@ window.addEventListener('DOMContentLoaded', () => {
         const wheel = new THREE.Group();
         wheelOuter.add(wheel);
 
-        // צמיג קלאסי: אותו גומי חלק ונפוח של הנובה (עם שיני אחיזה קטנות), רחב יותר מהנובה
+        // צמיג קלאסי: גומי חלק ונפוח עם שיני אחיזה קטנות
         const tireMesh = new THREE.Group();
-        addNvRubber(tireMesh, CLASSIC_TIRE_PUFF, classicTireMat, classicTreadMat);
+        addRubberTire(tireMesh, CLASSIC_TIRE_PUFF, classicTireMat, classicTreadMat);
         wheel.add(tireMesh);
 
-        // צמיג חלק עם דוגמת אחיזה נמוכה (קו חיצוני חלק כמו בתמונת המטרה) - מוצג רק בתותח האפור
-        const smoothTire = new THREE.Group();
-        smoothTire.visible = false;
-        addNvRubber(smoothTire, 1.6);
-        // (הפקעות הבולטות הוחלפו בדוגמה על הצמיג עצמו)
-        // רכזת מתכת גלויה על שני צדי הגלגל: דיסק פלדה, מרכז כהה וחמישה ברגים
-        [-1, 1].forEach(hs => {
-            const hz = hs * 0.19;   // החישוק שקוע בתוך הצמיג
-            [[0.30, 0.322], [0.42, 0.318]].forEach(rr => {
-                const ring = new THREE.Mesh(new THREE.TorusGeometry(rr[0], 0.012, 3, 28), nvRingMat);
-                ring.position.z = hs * rr[1];
-                smoothTire.add(ring);
-            });
-            const disc = new THREE.Mesh(new THREE.CylinderGeometry(0.205, 0.205, 0.05, 20), hubSteelMat);
-            disc.rotation.x = Math.PI / 2;
-            disc.position.z = hz;
-            smoothTire.add(disc);
-            const well = new THREE.Mesh(new THREE.TorusGeometry(0.225, 0.03, 4, 24), nvRingMat);
-            well.position.z = hz - hs * 0.005;
-            smoothTire.add(well);
-            const flange = new THREE.Mesh(new THREE.TorusGeometry(0.245, 0.036, 5, 28), hubSteelMat);   // שפת חישוק בולטת
-            flange.position.z = hs * 0.235;
-            smoothTire.add(flange);
-            const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.10, 0.10, 0.06, 12), hubDarkMat);
-            cap.rotation.x = Math.PI / 2;
-            cap.position.z = hz + hs * 0.012;
-            smoothTire.add(cap);
-            for (let hb = 0; hb < 5; hb++) {
-                const ha = hb * (Math.PI * 2 / 5);
-                const bolt = new THREE.Mesh(hubBoltGeo, hubSteelMat);
-                bolt.rotation.x = Math.PI / 2;
-                bolt.position.set(Math.cos(ha) * 0.155, Math.sin(ha) * 0.155, hz + hs * 0.03);
-                smoothTire.add(bolt);
-            }
-        });
-        wheel.add(smoothTire);
 
         const rimMesh = new THREE.Mesh(wheelChromeGeo, chromeMat);
         wheel.add(rimMesh);
@@ -1447,7 +1399,7 @@ window.addEventListener('DOMContentLoaded', () => {
         const dishMesh = new THREE.Mesh(wheelDishGeo, gunmetalMat);
         dishMesh.receiveShadow = true;
         wheel.add(dishMesh);
-        wheelOuter_smooth.push({ tire: tireMesh, smooth: smoothTire, extra: [rimMesh, dishMesh] });
+        wheelOuter_smooth.push({ tire: tireMesh, extra: [rimMesh, dishMesh] });
 
         // אין היגוי מלאכותי: התותח נע ימינה/שמאלה, ולכן כל ארבעת הגלגלים
         // מתגלגלים יחד סביב ציר Z. זה מונע סיבוב עקום בזמן שינוי כיוון.
@@ -1805,26 +1757,19 @@ window.addEventListener('DOMContentLoaded', () => {
     });
 
     // ==========================================
-    // התותח השני / התותח האפור — Quad Cannon V2
-    // ארבעת הקנים נשארים גדולים ודומיננטיים. הסבב הזה מחזק את הגוף סביבם
-    // בלבד, בלי לשנות את התותח הראשון ובלי לגעת בשדה האנרגיה החיצוני.
+    // בחירת תותח: קלאסי, טנק, מרחף
     // ==========================================
-    const ADVANCED_CANNON_PRICE = 250;
-    // מצב תצוגה לבדיקה: פותחים את המשחק עם ?mk2view=1 בסוף הכתובת.
-    // התותח האפור פעיל בלי לקנות אותו, המצלמה קרובה אליו, ושום דבר לא נשמר.
-    const MK2_PREVIEW = /[?&]mk2view=1/.test(window.location.search) || /cannon\.html$/.test(window.location.pathname);
-    let advancedCannonOwned = MK2_PREVIEW || localStorage.getItem('bb3d_cannon_mk2_owned') === '1';
+    const TANK_CANNON_PRICE = 250;
     const HOVER_CANNON_PRICE = 500;
+    // מי שקנה בעבר את התותח שהוחלף מקבל את הטנק (שומר את הרכישה)
+    if (localStorage.getItem('bb3d_cannon_mk2_owned') === '1') { localStorage.setItem('bb3d_cannon_tank_owned', '1'); localStorage.removeItem('bb3d_cannon_mk2_owned'); }
+    let tankCannonOwned = localStorage.getItem('bb3d_cannon_tank_owned') === '1';
     let hoverCannonOwned = localStorage.getItem('bb3d_cannon_hover_owned') === '1';
-    let activeCannon = MK2_PREVIEW ? 'mk2' : (localStorage.getItem('bb3d_active_cannon') || 'classic');
+    let activeCannon = localStorage.getItem('bb3d_active_cannon') || 'classic';
+    if (activeCannon === 'mk2') activeCannon = 'tank';
 
-    const advancedCannonGroup = new THREE.Group();
-    advancedCannonGroup.visible = false;   // ה-MK-II הישן כבוי; התותח האפור בנוי על הקלאסי
-    advancedCannonGroup.position.set(0, 0, 0);
-    cannonGroup.add(advancedCannonGroup);
-
-    // ---- חומרים ----
-    function createMk2EnvMap() {
+    // מפת השתקפות רכה (שמיים קרירים למעלה, קרקע כהה למטה, נקודת שמש חמה) לחומרי המתכת
+    function createStudioEnvMap() {
         try {
             const c = document.createElement('canvas');
             c.width = 256;
@@ -1851,578 +1796,15 @@ window.addEventListener('DOMContentLoaded', () => {
             pmrem.dispose();
             return rt.texture;
         } catch (err) {
-            console.warn('MK-II env map unavailable', err);
+            console.warn('env map unavailable', err);
             return null;
         }
     }
-    const mk2Env = createMk2EnvMap();
-    const mk2BodyMat = new THREE.MeshStandardMaterial({
-        color: 0x343a42, roughness: 0.32, metalness: 0.76,
-        envMap: mk2Env, envMapIntensity: 0.62
-    });
-    const mk2DarkMat = new THREE.MeshStandardMaterial({
-        color: 0x12161b, roughness: 0.44, metalness: 0.74,
-        envMap: mk2Env, envMapIntensity: 0.48
-    });
-    const mk2EdgeMat = new THREE.MeshStandardMaterial({
-        color: 0x8f9baa, roughness: 0.20, metalness: 0.90,
-        envMap: mk2Env, envMapIntensity: 0.88
-    });
-    const mk2BlackMat = new THREE.MeshStandardMaterial({
-        color: 0x0c0e11, roughness: 0.82, metalness: 0.22
-    });
-    const mk2TireMat = new THREE.MeshStandardMaterial({
-        color: 0x08090a, roughness: 0.90, metalness: 0.0
-    });
-    if (!mk2Env) {
-        [mk2BodyMat, mk2DarkMat, mk2EdgeMat].forEach(m => {
-            m.metalness = Math.min(m.metalness, 0.40);
-        });
-    }
+    const studioEnv = createStudioEnvMap();
 
-    const mk2CoolFill = new THREE.PointLight(0xb4c8ff, 0.7, 9, 1.5);
-    mk2CoolFill.position.set(0, 2.5, 3.0);
-    advancedCannonGroup.add(mk2CoolFill);
-
-    function addMk2Mesh(geometry, material, x, y, z, rx = 0, ry = 0, rz = 0, parent = advancedCannonGroup) {
-        const mesh = new THREE.Mesh(geometry, material);
-        mesh.position.set(x, y, z);
-        mesh.rotation.set(rx, ry, rz);
-        mesh.castShadow = true;
-        mesh.receiveShadow = true;
-        parent.add(mesh);
-        return mesh;
-    }
-
-    function addMk2Rounded(w, h, d, radius, bevel, material, x, y, z, rx = 0, ry = 0, rz = 0, parent = advancedCannonGroup) {
-        const geo = createRoundedBoxGeometry(w - bevel * 2, h - bevel * 2, d - bevel * 2, radius, bevel, 2);
-        return addMk2Mesh(geo, material, x, y, z, rx, ry, rz, parent);
-    }
-
-    function addMk2ZCylinder(rTop, rBottom, length, material, x, y, z, parent = advancedCannonGroup, segments = 18) {
-        return addMk2Mesh(
-            new THREE.CylinderGeometry(rTop, rBottom, length, segments),
-            material, x, y, z, Math.PI / 2, 0, 0, parent
-        );
-    }
-
-    const _mk2Up = new THREE.Vector3(0, 1, 0);
-    function addMk2Link(pa, pb, width, depth, material, parent = advancedCannonGroup) {
-        const A = new THREE.Vector3(pa[0], pa[1], pa[2]);
-        const B = new THREE.Vector3(pb[0], pb[1], pb[2]);
-        const dir = new THREE.Vector3().subVectors(B, A);
-        const len = dir.length();
-        const mesh = new THREE.Mesh(new THREE.BoxGeometry(width, len, depth), material);
-        mesh.position.addVectors(A, B).multiplyScalar(0.5);
-        mesh.quaternion.setFromUnitVectors(_mk2Up, dir.normalize());
-        mesh.castShadow = true;
-        mesh.receiveShadow = true;
-        parent.add(mesh);
-        return mesh;
-    }
-
-    // הקבוצה עדיין בקנה המידה המקורי של התותח השני כדי לא לשנות את מיקום המשחק.
-    const MK2_SCALE = 0.70;
-    advancedCannonGroup.scale.setScalar(MK2_SCALE);
-    const MK2_WS = 1 / MK2_SCALE;
-    const MK2_WX = 2.30;
-    const MK2_WY = TIRE_OUTER_R * MK2_WS - TIRE_GROUND_DROP;
-
-    // מיקומי ארבעת הקנים נשמרים — הם חלק מעוצמת הירי של התותח השני.
-    const MK2_BARREL_X = [-0.37, 0.37];
-    // כמה הגוף של הנובה מורם ביחס לגלגלים (0 = כמו קודם). מגדיל את שיפוע הזרועות.
-    const MK2_BODY_RAISE = 0.05;
-    let MK2_MUZZLE_Y = 2.95 + MK2_BODY_RAISE;
-
-    const mk2GlowCyanMat = new THREE.MeshBasicMaterial({ color: 0x59d8ff });
-    const mk2GlowPurpleMat = new THREE.MeshBasicMaterial({ color: 0xa55cff });
-    const mk2HullMat = new THREE.MeshStandardMaterial({
-        color: 0x1b2028, roughness: 0.34, metalness: 0.68,
-        envMap: mk2Env, envMapIntensity: 0.38
-    });
-
-    // ---- גוף מרכזי: רחב, נמוך וכבד יותר — שלב שדרוג הגוף בלבד ----
-    addMk2Rounded(3.85, 0.62, 2.55, 0.18, 0.09, mk2DarkMat, 0, 0.82, 0);
-    addMk2Rounded(3.52, 0.25, 2.30, 0.11, 0.055, mk2BodyMat, 0, 1.15, 0);
-    addMk2Rounded(2.72, 0.34, 1.90, 0.11, 0.055, mk2HullMat, 0, 1.40, 0);
-
-    // כתפי שריון צדדיות — רחבות יותר כדי לתמוך בארבעת הקנים.
-    [-1, 1].forEach(side => {
-        addMk2Rounded(0.46, 0.58, 2.10, 0.11, 0.055, mk2BodyMat, side * 1.67, 1.16, 0);
-        addMk2Rounded(0.26, 0.28, 1.88, 0.06, 0.03, mk2EdgeMat, side * 1.92, 1.03, 0);
-    });
-
-    // לוחות קדמיים/אחוריים רחבים יותר ליצירת silhouette כבד וברור.
-    addMk2Rounded(3.10, 0.46, 0.20, 0.05, 0.03, mk2BodyMat, 0, 1.14, 1.18);
-    addMk2Rounded(3.10, 0.38, 0.20, 0.05, 0.03, mk2DarkMat, 0, 1.08, -1.18);
-
-    // פסי אור — חלק מהשריון בלבד, ללא שינוי בשדה האנרגיה החיצוני.
-    addMk2Mesh(new THREE.BoxGeometry(2.55, 0.045, 0.035), mk2GlowCyanMat, 0, 1.00, 1.28).castShadow = false;
-    [-1, 1].forEach(side => {
-        addMk2Mesh(new THREE.BoxGeometry(0.035, 0.045, 1.60), mk2GlowCyanMat, side * 1.92, 1.04, 0).castShadow = false;
-    });
-
-    // ---- שכבת פירוט מכנית: מוסיפה עומק לגוף בלי לשנות את הקנים ----
-    const mk2DetailMat = new THREE.MeshStandardMaterial({
-        color: 0x222831, roughness: 0.28, metalness: 0.82,
-        envMap: mk2Env, envMapIntensity: 0.52
-    });
-    const mk2FastenerMat = new THREE.MeshStandardMaterial({
-        color: 0x9da8b5, roughness: 0.18, metalness: 0.92,
-        envMap: mk2Env, envMapIntensity: 0.75
-    });
-
-    // מסגרת קדמית מדורגת סביב הליבה — לא מכסה את הליבה ולא משנה את שדה האנרגיה.
-    addMk2Rounded(2.42, 0.18, 0.16, 0.045, 0.02, mk2DetailMat, 0, 1.04, 1.31);
-    addMk2Rounded(2.42, 0.16, 0.16, 0.04, 0.02, mk2BodyMat, 0, 1.72, 1.28);
-
-    // ארבעה עמודי חיזוק שממסגרים את הליבה.
-    [-1, 1].forEach(side => {
-        addMk2Rounded(0.20, 0.52, 0.18, 0.045, 0.02, mk2DetailMat, side * 1.05, 1.39, 1.30);
-        addMk2Rounded(0.16, 0.24, 0.20, 0.035, 0.015, mk2EdgeMat, side * 1.27, 1.20, 1.29);
-        addMk2Rounded(0.16, 0.24, 0.20, 0.035, 0.015, mk2EdgeMat, side * 1.27, 1.58, 1.29);
-    });
-
-    // פאנלים מדורגים על מכסה הגוף — נותנים לו תחושת מכונה ולא קופסה חלקה.
-    [-1, 1].forEach(side => {
-        addMk2Rounded(0.72, 0.12, 1.32, 0.035, 0.018, mk2DetailMat, side * 0.92, 1.62, 0.02);
-        addMk2Rounded(0.48, 0.08, 1.05, 0.025, 0.012, mk2EdgeMat, side * 0.92, 1.72, 0.02);
-    });
-
-    // צלעות חיזוק אלכסוניות בצידי הגוף.
-    [-1, 1].forEach(side => {
-        addMk2Link(
-            [side * 1.46, 1.52, -0.82],
-            [side * 1.82, 1.08, -0.30],
-            0.13, 0.12, mk2DetailMat
-        );
-        addMk2Link(
-            [side * 1.46, 1.52, 0.82],
-            [side * 1.82, 1.08, 0.30],
-            0.13, 0.12, mk2DetailMat
-        );
-    });
-
-    // מחברי מתכת קטנים בחזית — ארבעה ברגים/פיני חיבור בולטים.
-    [-1, 1].forEach(side => {
-        [-1, 1].forEach(v => {
-            addMk2Mesh(
-                new THREE.CylinderGeometry(0.055, 0.055, 0.035, 10),
-                mk2FastenerMat,
-                side * 1.18, 1.18 + v * 0.30, 1.40,
-                Math.PI / 2, 0, 0
-            );
-        });
-    });
-
-    // בתי צד קטנים מעל הגלגלים — מחברים בין השריון לשלדת הגלגל.
-    [-1, 1].forEach(side => {
-        [0.72, -0.72].forEach(z => {
-            addMk2Rounded(0.46, 0.18, 0.48, 0.04, 0.02, mk2DetailMat, side * 1.72, 1.12, z);
-            addMk2Rounded(0.30, 0.10, 0.34, 0.025, 0.012, mk2EdgeMat, side * 1.78, 1.25, z);
-        });
-    });
-
-    // ארבעה חיזוקים קצרים סביב בסיס הגשר העליון — תומכים ויזואלית בארבעת הקנים.
-    [-1, 1].forEach(side => {
-        [-1, 1].forEach(zSide => {
-            addMk2Rounded(
-                0.22, 0.28, 0.34, 0.045, 0.02,
-                mk2DetailMat,
-                side * 0.92, 1.88, zSide * 0.46
-            );
-        });
-    });
-
-    // ---- שכבת מבנה חדשה: גוף זוויתי יותר ובסיס אמיתי לארבעת הקנים ----
-    // סף תחתון רחב — נותן לתותח מסה בלי להגביה אותו.
-    addMk2Rounded(4.08, 0.22, 2.68, 0.08, 0.04, mk2BlackMat, 0, 0.68, 0);
-    addMk2Rounded(3.74, 0.16, 2.46, 0.06, 0.03, mk2DetailMat, 0, 0.96, 0);
-
-    // לוחות כתף משופעים — יוצרים silhouette זוויתי במקום קופסה שטוחה.
-    [-1, 1].forEach(side => {
-        addMk2Mesh(
-            new THREE.BoxGeometry(0.62, 0.34, 1.88),
-            mk2BodyMat,
-            side * 1.54, 1.42, 0,
-            0, 0, side * 0.16
-        ).castShadow = true;
-
-        addMk2Mesh(
-            new THREE.BoxGeometry(0.22, 0.42, 1.72),
-            mk2DetailMat,
-            side * 1.88, 1.30, 0,
-            0, 0, side * 0.10
-        ).castShadow = true;
-    });
-
-    // מסגרת נשיאה לארבעת הקנים — ארבעה בתי בסיס נפרדים בתוך הגוף.
-    MK2_BARREL_X.map(w => w / MK2_SCALE).forEach(bx => {
-        addMk2Rounded(0.34, 0.30, 0.62, 0.07, 0.03, mk2DetailMat, bx, 1.92, 0);
-        addMk2Rounded(0.26, 0.12, 0.48, 0.035, 0.018, mk2EdgeMat, bx, 2.08, 0);
-    });
-
-    // קורת חיבור קדמית/אחורית מתחת לבסיסי הקנים.
-    addMk2Rounded(3.20, 0.20, 0.30, 0.055, 0.025, mk2DarkMat, 0, 1.94, 0.64);
-    addMk2Rounded(3.20, 0.16, 0.26, 0.045, 0.02, mk2DetailMat, 0, 1.91, -0.64);
-
-    // מסגרות צד סביב הגלגלים — חיבור ויזואלי בין הגוף לשלדה.
-    [-1, 1].forEach(side => {
-        [0.72, -0.72].forEach(z => {
-            addMk2Rounded(0.58, 0.24, 0.62, 0.05, 0.025, mk2DarkMat, side * 1.82, 0.94, z);
-            addMk2Rounded(0.40, 0.12, 0.46, 0.03, 0.015, mk2EdgeMat, side * 1.90, 1.08, z);
-        });
-    });
-
-    // לוחות קדמיים זוויתיים שמקיפים את אזור הליבה בלי להסתיר אותה.
-    addMk2Mesh(
-        new THREE.BoxGeometry(2.78, 0.22, 0.18),
-        mk2DetailMat,
-        0, 1.34, 1.38,
-        0, 0, 0
-    ).castShadow = true;
-    addMk2Mesh(
-        new THREE.BoxGeometry(2.48, 0.16, 0.16),
-        mk2BodyMat,
-        0, 1.57, 1.36,
-        0, 0, 0
-    ).castShadow = true;
-
-    // ברגי חיזוק נוספים לאורך הכתפיים — פרט קטן שנראה גם מרחוק.
-    [-1, 1].forEach(side => {
-        [-0.72, 0, 0.72].forEach(z => {
-            addMk2Mesh(
-                new THREE.CylinderGeometry(0.045, 0.045, 0.045, 10),
-                mk2FastenerMat,
-                side * 2.02, 1.22, z,
-                0, 0, Math.PI / 2
-            );
-        });
-    });
-
-    // ---- גשר עליון כבד לקנים ----
-    addMk2Rounded(3.30, 0.38, 1.42, 0.10, 0.05, mk2DarkMat, 0, 1.82, 0);
-    addMk2Rounded(3.00, 0.20, 1.18, 0.06, 0.03, mk2BodyMat, 0, 2.02, 0);
-
-    // ---- ארבעה קנים: נשארים גדולים; רק הבסיסים והשריון סביבם מתחזקים ----
-    const advancedBarrelAssembly = new THREE.Group();
-    advancedBarrelAssembly.position.set(0, 0, 0);
-    advancedCannonGroup.add(advancedBarrelAssembly);
-    const BG = advancedBarrelAssembly;
-
-    addMk2Rounded(3.50, 0.24, 1.20, 0.06, 0.03, mk2BlackMat, 0, 2.12, 0, 0, 0, 0, BG);
-
-    const mk2SteelMat = new THREE.MeshStandardMaterial({
-        color: 0xb4bec9, roughness: 0.28, metalness: 0.80,
-        envMap: mk2Env, envMapIntensity: 0.85
-    });
-    const mk2BarrelGeo = new THREE.CylinderGeometry(0.20, 0.21, 1.95, 16);
-    const mk2RingGeo = new THREE.CylinderGeometry(0.255, 0.255, 0.07, 16);
-    const mk2BandGeo = new THREE.CylinderGeometry(0.215, 0.215, 0.05, 16);
-    const mk2MuzzleGeo = new THREE.CylinderGeometry(0.27, 0.24, 0.13, 16);
-    const mk2BoreGeo = new THREE.CylinderGeometry(0.15, 0.15, 0.01, 14);
-    const mk2BaseCollarGeo = new THREE.CylinderGeometry(0.36, 0.32, 0.20, 18);
-    const mk2BaseRingGeo = new THREE.TorusGeometry(0.33, 0.045, 8, 22);
-
-    MK2_BARREL_X.forEach(wx => {
-        const bx = wx / MK2_SCALE;
-        const bz = 0;
-        addMk2Mesh(mk2BaseCollarGeo, mk2BodyMat, bx, 2.20, bz, 0, 0, 0, BG);
-        addMk2Mesh(mk2BaseRingGeo, mk2EdgeMat, bx, 2.31, bz, 0, 0, 0, BG);
-        addMk2Mesh(mk2BarrelGeo, mk2SteelMat, bx, 3.15, bz, 0, 0, 0, BG);
-        [2.50, 2.98, 3.46, 3.94].forEach(ry => {
-            addMk2Mesh(mk2RingGeo, mk2DarkMat, bx, ry, bz, 0, 0, 0, BG);
-        });
-        [2.74, 3.70].forEach(gy => {
-            addMk2Mesh(mk2BandGeo, mk2GlowCyanMat, bx, gy, bz, 0, 0, 0, BG).castShadow = false;
-        });
-        addMk2Mesh(mk2MuzzleGeo, mk2DarkMat, bx, 4.15, bz, 0, 0, 0, BG);
-        addMk2Mesh(mk2BoreGeo, mk2BlackMat, bx, 4.215, bz, 0, 0, 0, BG);
-    });
-
-    // ---- ליבה זוהרת קדמית — חלק מהתותח עצמו, לא שדה האנרגיה ----
-    const mk2CoreGroup = new THREE.Group();
-    mk2CoreGroup.position.set(0, 2.62, 0.72);
-    mk2CoreGroup.scale.setScalar(1.15);
-    advancedCannonGroup.add(mk2CoreGroup);
-    addMk2Mesh(new THREE.CylinderGeometry(0.74, 0.88, 0.34, 22), mk2DarkMat, 0, 2.17, 0.66);
-    addMk2Mesh(new THREE.TorusGeometry(0.80, 0.05, 8, 26), mk2EdgeMat, 0, 2.34, 0.66, Math.PI / 2, 0, 0);
-
-    const mk2SocketGeo = new THREE.CylinderGeometry(0.66, 0.72, 0.22, 18);
-    mk2SocketGeo.rotateX(Math.PI / 2);
-    addMk2Mesh(mk2SocketGeo, mk2DarkMat, 0, 0, -0.10, 0, 0, 0, mk2CoreGroup);
-    addMk2Mesh(new THREE.TorusGeometry(0.66, 0.09, 8, 20), mk2EdgeMat, 0, 0, 0, 0, 0, 0, mk2CoreGroup);
-
-    const mk2CoreShellMat = new THREE.MeshStandardMaterial({
-        color: 0x24085c, emissive: 0x7a2cff, emissiveIntensity: 1.0,
-        roughness: 0.32, metalness: 0.20, flatShading: true
-    });
-    const mk2CoreShell = new THREE.Mesh(new THREE.DodecahedronGeometry(0.55, 0), mk2CoreShellMat);
-    mk2CoreGroup.add(mk2CoreShell);
-    const mk2CoreInner = new THREE.Mesh(
-        new THREE.IcosahedronGeometry(0.32, 1),
-        new THREE.MeshBasicMaterial({ color: 0x9fe6ff, transparent: true, opacity: 0.55, blending: THREE.AdditiveBlending, depthWrite: false })
-    );
-    mk2CoreGroup.add(mk2CoreInner);
-    const mk2CoreWire = new THREE.Mesh(
-        new THREE.DodecahedronGeometry(0.66, 0),
-        new THREE.MeshBasicMaterial({ color: 0x7fd8ff, wireframe: true, transparent: true, opacity: 0.55 })
-    );
-    mk2CoreGroup.add(mk2CoreWire);
-    const mk2CoreLight = new THREE.PointLight(0xa040ff, 1.5, 7.5, 1.6);
-    mk2CoreLight.position.set(0, 0.1, 0.85);
-    mk2CoreGroup.add(mk2CoreLight);
-
-    // ---- מגיני גלגלים וזרועות: הגלגלים נשארים, אבל הגוף עוטף אותם יותר ----
-    [-1, 1].forEach(side => {
-        [0.72, -0.72].forEach(z => {
-            addMk2Rounded(0.34, 0.42, 0.62, 0.10, 0.04, mk2BodyMat, side * 1.58, 0.78, z, 0, 0, 0, advancedCannonGroup);
-            addMk2Link([side * 1.28, 0.98, z], [side * MK2_WX, MK2_WY + 0.05, z], 0.22, 0.28, mk2EdgeMat);
-            addMk2Link([side * 1.28, 0.82, z], [side * MK2_WX, MK2_WY + 0.05, z], 0.13, 0.30, mk2DarkMat);
-        });
-    });
-
-    const mk2TireGeo = new THREE.TorusGeometry(0.30, 0.245, 14, 32);
-    const mk2RimGeo = new THREE.CylinderGeometry(0.31, 0.31, 0.80, 28);
-    const mk2RimCoreGeo = new THREE.CylinderGeometry(0.21, 0.21, 0.82, 20);
-    const mk2HubGeo = new THREE.CylinderGeometry(0.11, 0.11, 0.90, 14);
-    const mk2LipGeo = new THREE.TorusGeometry(0.31, 0.035, 8, 32);
-    const mk2WheelGlowGeo = new THREE.TorusGeometry(0.20, 0.03, 8, 28);
-    const advancedCannonWheels = [];
-
-    [[-MK2_WX, 0.72], [MK2_WX, 0.72], [-MK2_WX, -0.72], [MK2_WX, -0.72]].forEach(([x, z]) => {
-        const wheel = new THREE.Group();
-        wheel.position.set(x, MK2_WY, z);
-        wheel.scale.setScalar(MK2_WS);
-        const spin = new THREE.Group();
-        wheel.add(spin);
-        const tire = addMk2Mesh(mk2TireGeo, mk2TireMat, 0, 0, 0, 0, 0, 0, spin);
-        tire.scale.z = 1.5;
-        addMk2Mesh(mk2RimGeo, mk2BodyMat, 0, 0, 0, Math.PI / 2, 0, 0, spin);
-        addMk2Mesh(mk2RimCoreGeo, mk2BlackMat, 0, 0, 0, Math.PI / 2, 0, 0, spin);
-        addMk2Mesh(mk2HubGeo, mk2EdgeMat, 0, 0, 0, Math.PI / 2, 0, 0, spin);
-        [-1, 1].forEach(sd => {
-            addMk2Mesh(mk2LipGeo, mk2EdgeMat, 0, 0, sd * 0.405, 0, 0, 0, spin);
-            addMk2Mesh(mk2WheelGlowGeo, mk2GlowCyanMat, 0, 0, sd * 0.44, 0, 0, 0, spin).castShadow = false;
-        });
-        advancedCannonGroup.add(wheel);
-        advancedCannonWheels.push(wheel);
-        wheel.userData.spinGroup = spin;
-    });
-
-    function updateMk2Glow(time) {
-        const pulse = 0.5 + 0.5 * Math.sin(time * 0.004);
-        const kick = Math.min(1, Math.max(0, cannonRecoil) * 5);
-        mk2CoreShellMat.emissiveIntensity = 1.3 + pulse * 0.4 + kick * 0.7;
-        mk2CoreInner.scale.setScalar(0.92 + pulse * 0.22 + kick * 0.38);
-        mk2CoreWire.rotation.y = time * 0.0006;
-        mk2CoreWire.rotation.x = time * 0.0004;
-        mk2CoreShell.rotation.y = -time * 0.0005;
-        mk2CoreLight.intensity = 1.0 + pulse * 0.45 + kick * 1.3;
-    }
-
-    advancedBarrelAssembly.userData.baseY = advancedBarrelAssembly.position.y;
-
-    // סיום התותח השני. שדה האנרגיה שמסביב למשחק אינו חלק מהמודל הזה.
-
-    // שומרים את התותח המקורי כ"קלאסי" ומסתירים אותו רק כש-MK-II פעיל.
-    const classicCannonParts = cannonGroup.children.slice();
     const classicBodyParts = bodyRig.children.slice();
 
-    // ==========================================================
-    // התותח האפור (NOVA): "ראש" חדש על ההשעיה והגלגלים של הקלאסי
-    // הגלגלים, זרועות ההשעיה והקפיצים נשארים כמו בתמונת המטרה (הם כבר עובדים).
-    // מוחלפים רק הגוף, הכיפה והקנים: גוף עגול וגבוה בשחור עם מצחייה זוהרת,
-    // כיפה קטנה, ושני קנים עבים. התותח הקלאסי לא משתנה בכלל.
-    // המידות כאן זהות למידות של התותח הקלאסי.
-    // ==========================================================
-    // ---- מידות התותח האפור (אפשר לשחק איתן) ----
-    const MK2_BODY_W = 2.60;        // רוחב הגוף (היה 2.30)
-    // גודל גוף הנובה (גוף + כיפה + מצחייה + קנים). 1 = כמו קודם. הגלגלים והקפיצים זזים החוצה בהתאם כדי להישאר מחוברים.
-    const NOVA_BODY_K = 1.31;
-    const NOVA_BODY_BOTTOM = 1.035;   // תחתית הגוף נשארת במקום, הגוף גדל כלפי מעלה ולצדדים
-    const MK2_WHEEL_SHIFT = 0.72 + 1.46 * (NOVA_BODY_K - 1);   // כמה הגלגלים זזים החוצה (כדי שהזרועות יהיו ארוכות כמו בתמונת המטרה)
-    const MK2_WHEEL_SCALE = 1.50;   // צמיגים גדולים יותר (היה 1.28)
-    const MK2_WHEEL_Z = 0.96;       // מרחק הגלגלים קדימה/אחורה מהמרכז (במקום 0.72)   // גלגלים גדולים ועבים כמו בתמונת המטרה (1 = הגודל הקלאסי)
-    // מרכז הגלגל המוגדל: התחתית נשארת על אותה קרקע כמו בגלגל הרגיל.
-    const MK2_WHEEL_Y = (WHEEL_Y - TIRE_OUTER_R) + TIRE_OUTER_R * MK2_WHEEL_SCALE + 0.03;
-
-    const mk2Head = new THREE.Group();
-    mk2Head.position.y = -BODY_PIVOT_Y + MK2_BODY_RAISE + NOVA_BODY_BOTTOM * (1 - NOVA_BODY_K);
-    mk2Head.scale.setScalar(NOVA_BODY_K);
-    bodyRig.add(mk2Head);
-
-    // צבע הגוף והכיפה: חום צבאי (לפי בקשת המשתמש; היה כחול מבריק) (השם nvBlack נשאר כדי לא לשבור הפניות)
-    const nvBlack = new THREE.MeshStandardMaterial({ color: 0x1d1709, emissive: 0x030201, roughness: 0.38, metalness: 0.18, envMap: mk2Env, envMapIntensity: 0.35 });
-    const nvVisor = new THREE.MeshStandardMaterial({ color: 0x07080a, roughness: 0.18, metalness: 0.45, envMap: mk2Env, envMapIntensity: 0.8 });
-    const nvFin = new THREE.MeshStandardMaterial({ color: 0x555a61, roughness: 0.42, metalness: 0.50, envMap: mk2Env, envMapIntensity: 0.30 });
-    const nvGoldGlow = new THREE.MeshBasicMaterial({ color: 0xffc94a });
-    const nvDark  = new THREE.MeshStandardMaterial({ color: 0x0a0b0e, roughness: 0.5, metalness: 0.6, envMap: mk2Env, envMapIntensity: 0.5 });
-    const nvSteel = new THREE.MeshStandardMaterial({ color: 0x23262b, roughness: 0.40, metalness: 0.55, envMap: mk2Env, envMapIntensity: 0.22 });
-    const nvBoreMat = new THREE.MeshBasicMaterial({ color: 0x020507 });
-    // קנים בצבע פלדה אפורה בהירה + "אוזניים" בהירות, כמו בתמונת המטרה
-    const nvBarrelMat = new THREE.MeshStandardMaterial({ color: 0x70767d, roughness: 0.34, metalness: 0.80, envMap: mk2Env, envMapIntensity: 0.9 });
-    const nvEarMat = new THREE.MeshStandardMaterial({ color: 0xb9bfc5, roughness: 0.36, metalness: 0.70, envMap: mk2Env, envMapIntensity: 0.8 });
-
-    function nvAdd(parent, geometry, material, x, y, z, rx = 0, ry = 0, rz = 0, cast = true) {
-        const mesh = new THREE.Mesh(geometry, material);
-        mesh.position.set(x, y, z);
-        mesh.rotation.set(rx, ry, rz);
-        mesh.castShadow = cast;
-        mesh.receiveShadow = true;
-        parent.add(mesh);
-        return mesh;
-    }
-    function nvBox(parent, w, h, d, r, b, material, x, y, z) {
-        return nvAdd(parent, createRoundedBoxGeometry(w - b * 2, h - b * 2, d - b * 2, r, b, 3), material, x, y, z);
-    }
-    function nvCyl(parent, rTop, rBottom, h, material, x, y, z, cast = true) {
-        return nvAdd(parent, new THREE.CylinderGeometry(rTop, rBottom, h, 24), material, x, y, z, 0, 0, 0, cast);
-    }
-
-    // ---- עור הנובה (אושר) ----
-    const NOVA_SKIN = true;
-    function makeNovaBodySkin(W, H, D) {
-        const fourBolts = (T, w, hh, m, my) => [[m + 6, my + 6], [w - m - 6, my + 6], [m + 6, hh - my - 6], [w - m - 6, hh - my - 6]].forEach(([x, y]) => T.bolt(x, y));
-        return makeBoxSkin(W, H, D, 190, 'rgb(112,92,50)', {
-            front: (w, hh, T) => {
-                const m = 22, my = m * 0.7;
-                T.rectG(m, my, w - m * 2, hh - my * 2); T.groove(w / 2, my, w / 2, hh - my);
-                T.vent(m + 18, hh * 0.30, w * 0.22, hh * 0.36, 5);
-                T.vent(w - m - 18 - w * 0.22, hh * 0.30, w * 0.22, hh * 0.36, 5);
-                T.label(w / 2 - 34, hh * 0.36, 68, 22, 'NV-02');
-                const sy = hh - my - 16, c = T.c;
-                c.save(); c.beginPath(); c.rect(m + 4, sy, w - m * 2 - 8, 11); c.clip();
-                c.fillStyle = 'rgb(205,160,40)'; c.fillRect(m, sy, w, 11); c.fillStyle = 'rgb(25,18,8)';
-                for (let x = m - 20; x < w; x += 18) { c.beginPath(); c.moveTo(x, sy + 11); c.lineTo(x + 9, sy); c.lineTo(x + 18, sy); c.lineTo(x + 9, sy + 11); c.fill(); }
-                c.restore();
-                fourBolts(T, w, hh, m, my); T.bolt(w / 2 - 10, my + 6); T.bolt(w / 2 + 10, my + 6);
-                T.scratches(w, hh, 40); T.edgeWear(w, hh); T.grime(w, hh, 0.45); T.edgeAO(w, hh, 0.35);
-            },
-            back: (w, hh, T) => {
-                const m = 22, my = m * 0.7; T.rectG(m, my, w - m * 2, hh - my * 2); T.groove(w / 2, my, w / 2, hh - my);
-                T.vent(w / 2 - 60, hh * 0.3, 120, hh * 0.35, 4); fourBolts(T, w, hh, m, my);
-                T.scratches(w, hh, 30); T.edgeWear(w, hh); T.grime(w, hh, 0.45); T.edgeAO(w, hh, 0.35);
-            },
-            side: (w, hh, T) => {
-                const m = 18, my = m * 0.7; T.rectG(m, my, w - m * 2, hh - my * 2);
-                T.rectG(w * 0.28, hh * 0.25, w * 0.44, hh * 0.45);
-                [[w * 0.28 + 6, hh * 0.25 + 6], [w * 0.72 - 6, hh * 0.25 + 6], [w * 0.28 + 6, hh * 0.70 - 6], [w * 0.72 - 6, hh * 0.70 - 6]].forEach(([x, y]) => T.bolt(x, y, 3));
-                for (let x = m + 10; x < w - m; x += 22) T.bolt(x, hh - my - 7, 2.4);
-                T.scratches(w, hh, 25); T.edgeWear(w, hh); T.grime(w, hh, 0.5); T.edgeAO(w, hh, 0.35);
-            },
-            top: (w, hh, T) => {
-                const m = 22, c = T.c, h = T.h; T.rectG(m, m, w - m * 2, hh - m * 2); T.groove(w / 2, m, w / 2, hh - m); T.groove(m, hh / 2, w - m, hh / 2);
-                for (let y = m + 10; y < hh * 0.42; y += 9) for (let x = m + 10; x < w * 0.42; x += 9) { c.fillStyle = 'rgba(30,20,8,0.35)'; c.fillRect(x, y, 4, 2); h.fillStyle = 'rgb(160,160,160)'; h.fillRect(x, y, 4, 2); }
-                T.vent(w * 0.62, hh * 0.62, w * 0.22, hh * 0.18, 4); fourBolts(T, w, hh, m, m);
-                T.scratches(w, hh, 45); T.edgeWear(w, hh); T.edgeAO(w, hh, 0.35);
-                for (let i = 0; i < 160; i++) { c.fillStyle = `rgba(215,180,120,${0.08 + T.rnd() * 0.18})`; c.beginPath(); c.arc(T.rnd() * w, T.rnd() * hh, 0.6 + T.rnd() * 1.8, 0, Math.PI * 2); c.fill(); }
-            }
-        }, 3);
-    }
-    function makeNovaDomeSkin() {
-        const SW = 1024, SH = 512, T = skinTools(SW, SH, 'rgb(112,92,50)', 5), { c, rnd, groove, bolt } = T;
-        const g = c.createLinearGradient(0, 0, 0, SH);
-        g.addColorStop(0, 'rgba(255,235,180,0.18)'); g.addColorStop(0.45, 'rgba(0,0,0,0)'); g.addColorStop(0.62, 'rgba(15,9,3,0.45)'); g.addColorStop(1, 'rgba(15,9,3,0.6)');
-        c.fillStyle = g; c.fillRect(0, 0, SW, SH);
-        const ringY = SH * 0.40, capY = SH * 0.10;
-        for (let i = 0; i < 8; i++) { const x = (i + 0.5) * SW / 8; groove(x, capY, x, ringY); }
-        groove(0, ringY, SW, ringY); groove(0, capY, SW, capY);
-        for (let i = 0; i < 16; i++) bolt((i + 0.25) * SW / 16, ringY + 9, 3.2);
-        const hx = SW * 0.25, hy = SH * 0.25;
-        c.fillStyle = 'rgba(0,0,0,0.12)'; c.fillRect(hx - 48, hy - 26, 96, 52); T.rectG(hx - 48, hy - 26, 96, 52);
-        [[-40, -18], [40, -18], [-40, 18], [40, 18]].forEach(([dx, dy]) => bolt(hx + dx, hy + dy, 2.8));
-        for (let i = 0; i < 70; i++) { const x = rnd() * SW, y = rnd() * SH * 0.5, a = 0.2 + (rnd() - 0.5) * 0.6, l = 6 + rnd() * 24;
-            c.strokeStyle = `rgba(215,200,165,${0.15 + rnd() * 0.25})`; c.lineWidth = 0.7; c.beginPath(); c.moveTo(x, y); c.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l); c.stroke(); }
-        for (let i = 0; i < 200; i++) { c.fillStyle = `rgba(215,180,120,${0.08 + rnd() * 0.2})`; c.beginPath(); c.arc(rnd() * SW, SH * (0.3 + rnd() * 0.25), 0.6 + rnd() * 2, 0, Math.PI * 2); c.fill(); }
-        return skinFinish(T, 512, 256, 2.0, true);
-    }
-    function makeNovaVisorSkin(W, H, D) {
-        return makeBoxSkin(W, H, D, 250, 'rgb(22,24,28)', {
-            front: (w, hh, T) => {
-                const c = T.c, n = 4, gap = 10, ww = (w - gap * (n + 1)) / n;
-                for (let i = 0; i < n; i++) {
-                    const x = gap + i * (ww + gap), y = 6, h2 = hh - 12;
-                    const g = c.createLinearGradient(x, y, x + ww, y + h2);
-                    g.addColorStop(0, 'rgb(40,70,95)'); g.addColorStop(0.45, 'rgb(14,28,42)'); g.addColorStop(0.55, 'rgb(90,140,170)'); g.addColorStop(0.62, 'rgb(14,28,42)'); g.addColorStop(1, 'rgb(8,14,22)');
-                    c.fillStyle = g; c.fillRect(x, y, ww, h2); c.strokeStyle = 'rgba(150,160,170,0.6)'; c.lineWidth = 1.2; c.strokeRect(x, y, ww, h2);
-                }
-                [[5, hh / 2], [w - 5, hh / 2]].forEach(([x, y]) => { const g = c.createRadialGradient(x, y, 0, x, y, 6); g.addColorStop(0, 'rgb(255,200,90)'); g.addColorStop(1, 'rgba(255,150,40,0)'); c.fillStyle = g; c.fillRect(x - 6, y - 6, 12, 12); });
-            },
-            top: (w, hh, T) => { for (let x = 20; x < w - 20; x += 12) { T.h.fillStyle = 'rgb(60,60,60)'; T.h.fillRect(x, 20, 5, hh - 40); T.c.fillStyle = 'rgba(0,0,0,0.6)'; T.c.fillRect(x, 20, 5, hh - 40); } }
-        }, 7, 0.5);
-    }
-    function makeNovaBarrelSkin() {
-        const SW = 512, SH = 1024, T = skinTools(SW, SH, 'rgb(150,154,160)', 9), { c, rnd, groove } = T;
-        for (let i = 0; i < 900; i++) { const x = rnd() * SW, y = rnd() * SH, l = 20 + rnd() * 160, b = rnd() < 0.5 ? 255 : 40;
-            c.strokeStyle = `rgba(${b},${b},${b},${0.04 + rnd() * 0.08})`; c.lineWidth = 0.6 + rnd(); c.beginPath(); c.moveTo(x, y); c.lineTo(x, y + l); c.stroke(); }
-        const heat = c.createLinearGradient(0, 0, 0, SH * 0.35);
-        heat.addColorStop(0, 'rgba(70,60,140,0.55)'); heat.addColorStop(0.4, 'rgba(190,140,60,0.40)'); heat.addColorStop(1, 'rgba(190,140,60,0)');
-        c.fillStyle = heat; c.fillRect(0, 0, SW, SH * 0.35);
-        [SH * 0.18, SH * 0.24, SH * 0.82].forEach(y => groove(0, y, SW, y, 5));
-        c.save(); c.translate(SW * 0.03, SH * 0.55); c.rotate(-Math.PI / 2);
-        c.fillStyle = 'rgba(40,40,45,0.75)'; c.font = 'bold 26px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('MK-II 40mm', 0, 0); c.restore();
-        const bot = c.createLinearGradient(0, SH * 0.85, 0, SH); bot.addColorStop(0, 'rgba(0,0,0,0)'); bot.addColorStop(1, 'rgba(10,10,12,0.55)');
-        c.fillStyle = bot; c.fillRect(0, SH * 0.85, SW, SH * 0.15);
-        return skinFinish(T, 256, 512, 2.0, true);
-    }
-
-    // ---- גוף עגול וגבוה ----
-    const nvBodyMesh = nvBox(mk2Head, MK2_BODY_W, 1.00, 1.75, 0.42, 0.12, nvBlack, 0, 1.535, 0);
-    if (NOVA_SKIN) {
-        const sk = makeNovaBodySkin(MK2_BODY_W, 1.00, 1.75);
-        applyBoxSkinUV(nvBodyMesh.geometry, sk, MK2_BODY_W, 1.00, 1.75);
-        nvBodyMesh.material = skinMaterial(sk, { roughness: 0.48, metalness: 0.45, envMap: mk2Env, envMapIntensity: 0.7 });
-    }
-    // מצחייה כהה לרוחב חזית הגוף (כמו הפס השחור בתמונת המטרה)
-    const nvVisorMesh = nvBox(mk2Head, MK2_BODY_W * 0.64, 0.14, 0.62, 0.05, 0.02, nvVisor, 0, 2.04, 0.56);
-    if (NOVA_SKIN) {
-        const vs = makeNovaVisorSkin(MK2_BODY_W * 0.64, 0.14, 0.62);
-        applyBoxSkinUV(nvVisorMesh.geometry, vs, MK2_BODY_W * 0.64, 0.14, 0.62);
-        nvVisorMesh.material = skinMaterial(vs, { normalScale: new THREE.Vector2(1, 1), roughness: 0.2, metalness: 0.5, envMap: mk2Env, envMapIntensity: 0.9 });
-    }
-    // כיפה כחולה גדולה ומעוגלת
-    const nvDome = nvAdd(mk2Head, new THREE.SphereGeometry(0.62, 32, 20), nvBlack, 0, 1.99, 0.10);
-    nvDome.scale.y = 0.85;
-    if (NOVA_SKIN) nvDome.material = skinMaterial(makeNovaDomeSkin(), { roughness: 0.42, metalness: 0.5, envMap: mk2Env, envMapIntensity: 0.75 });
-    // גומה כחולה קטנה מול הכיפה, מעל המצחייה
-    const nvNub = nvAdd(mk2Head, new THREE.SphereGeometry(0.26, 24, 14), nvBlack, 0, 2.06, 0.62);
-    nvNub.scale.y = 0.55;
-    nvNub.visible = false;   // הוסתר: נראה כגוש נפרד מהכיפה (אפשר להחזיר ל-true)
-
-    // ---- עומק: שכבות, פלטות, ברגים ---------------------------------
-    // לוחית תחתית כהה - נותנת צל ומשקל מתחת לגוף
-    nvBox(mk2Head, MK2_BODY_W * 0.80, 0.10, 1.30, 0.04, 0.015, nvDark, 0, 1.03, 0);
-
-    // ---- שני קנים עבים מאחורי הכיפה, בתוך קבוצה שזזה אחורה בכל ירייה ----
-    const mk2BarrelsRig = new THREE.Group();
-    if (NOVA_SKIN) {
-        const bs = makeNovaBarrelSkin();
-        nvBarrelMat.color.set(0xffffff); nvBarrelMat.map = bs.map; nvBarrelMat.normalMap = bs.nmap; nvBarrelMat.roughness = 0.3; nvBarrelMat.needsUpdate = true;
-    }
-    mk2Head.add(mk2BarrelsRig);
-    MK2_BARREL_X.forEach(bx => {
-        nvCyl(mk2BarrelsRig, 0.24, 0.27, 0.30, nvDark, bx, 2.05, -0.15);
-        nvCyl(mk2BarrelsRig, 0.21, 0.23, 1.00, nvBarrelMat, bx, 2.70, -0.15);
-        nvAdd(mk2BarrelsRig, new THREE.CylinderGeometry(0.225, 0.225, 0.04, 22), nvGoldGlow, bx, 3.10, -0.15, 0, 0, 0, false);
-        nvCyl(mk2BarrelsRig, 0.24, 0.21, 0.16, nvDark, bx, 3.28, -0.15);
-        nvAdd(mk2BarrelsRig, new THREE.CylinderGeometry(0.12, 0.12, 0.01, 16), nvBoreMat, bx, 3.365, -0.15, 0, 0, 0, false);
-    });
-
-    // ==========================================================
-    // השעיה חדשה לתותח האפור - מועתקת מתמונת המטרה:
-    // שתי זרועות שטוחות ועבות במקביל (עליונה ותחתונה), לוחית רכזת אנכית ליד הגלגל
-    // ובולם הידראולי ביניהן. הכל שוכב במישור אחד שמול הגלגל (פונה למצלמה)
-    // ומחובר לחזית הגוף בעמודי חיבור מוברגים. ההשעיה הקלאסית מוסתרת כשהאפור פעיל.
-    // ==========================================================
-    // פלדה מוברשת בהירה כמו בתמונת המטרה. הערכים הכהים הקודמים: זרועות 0x34383c, פלטות 0x1b1d20
-    const mk2ArmMat = new THREE.MeshStandardMaterial({ color: 0x46474b, emissive: 0x070809, roughness: 0.38, metalness: 0.90, envMap: mk2Env || null, envMapIntensity: 0.85 });
-    const mk2PlateMat = new THREE.MeshStandardMaterial({ color: 0x3c3e42, roughness: 0.46, metalness: 0.80, envMap: mk2Env || null, envMapIntensity: 0.8 });
-    const mk2BossMat = new THREE.MeshStandardMaterial({ color: 0x34363a, roughness: 0.38, metalness: 0.80, envMap: wheelEnvMap || null, envMapIntensity: 0.8 });
-    const MK2_HUB_X = WHEEL_X + MK2_WHEEL_SHIFT;   // מרכז הגלגל (אחרי ההזזה)
-    const MK2_PLANE_Z = 1.46;                      // מישור הזרועות, מול פני הצמיג
-    let mk2GroundShadowRef = null;
-    const mk2BoltGeo = new THREE.CylinderGeometry(0.045, 0.045, 0.05, 6);
+    // כתמי צל רכים על הקרקע (רק במפת טפט): אחד לתותח הקלאסי ואחד לטנק
     {
         const gc = document.createElement('canvas');
         gc.width = gc.height = 128;
@@ -2434,312 +1816,176 @@ window.addEventListener('DOMContentLoaded', () => {
         gx.fillStyle = gr;
         gx.fillRect(0, 0, 128, 128);
         const gtex = new THREE.CanvasTexture(gc);
-        const groundShadow = new THREE.Mesh(
-            new THREE.PlaneGeometry(10.5, 6.6),
-            new THREE.MeshBasicMaterial({ map: gtex, transparent: true, depthWrite: false, fog: false })
-        );
-        groundShadow.rotation.x = -Math.PI / 2;
-        groundShadow.position.set(0, WHEEL_Y - TIRE_OUTER_R + 0.03, 0.05);
-        groundShadow.renderOrder = 1;
-        groundShadow.visible = false;
-        cannonGroup.add(groundShadow);
-        mk2GroundShadowRef = groundShadow;
-        const classicBlob = groundShadow.clone();
-        classicBlob.scale.set(0.82, 0.82, 1);
-        cannonGroup.add(classicBlob);
-        classicBlobRef = classicBlob;
+        const blobMat = new THREE.MeshBasicMaterial({ map: gtex, transparent: true, depthWrite: false, fog: false });
+        const mkBlob = (sx, sz) => {
+            const m = new THREE.Mesh(new THREE.PlaneGeometry(10.5 * sx, 6.6 * sz), blobMat);
+            m.rotation.x = -Math.PI / 2;
+            m.position.set(0, WHEEL_Y - TIRE_OUTER_R + 0.03, 0.05);
+            m.renderOrder = 1;
+            m.visible = false;
+            cannonGroup.add(m);
+            return m;
+        };
+        classicBlobRef = mkBlob(0.82, 0.82);
+        tankBlobRef = mkBlob(0.86, 0.62);
         updateWallpaperBlob();
     }
-    const mk2OnlyParts = [];
-    mk2OnlyParts.push(mk2GroundShadowRef);                       // חלקים שנראים רק בתותח האפור
 
-    // זרוע מחושלת: צורת "עצם" (קצוות רחבים ועגולים סביב הצירים, מותן צרה באמצע) עם שיפוע בכל הקצוות.
-    // הציר הארוך הוא Y והעומק Z, בדיוק כמו הקופסה הישנה, כך שתנועת ההשעיה (scale.y) ממשיכה לעבוד.
-    function createMk2LinkGeometry(len, w, d, wHub) {
-        // זרוע שטוחה מפלדה (כמו בתמונת המטרה): לוח עם קצוות עגולים ושיפוע בקצוות.
-        // הציר הארוך הוא Y והעומק Z, כך שתנועת ההשעיה (scale.y) ממשיכה לעבוד.
-        const bs = 0.035, bt = 0.035;
-        const hw = w / 2 - bs;                                  // חצי רוחב בקצה שליד הגוף
-        const hwTop = (wHub ? wHub : w) / 2 - bs;               // חצי רוחב בקצה שליד הגלגל
-        const half = len / 2;
-        const sh = new THREE.Shape();
-        sh.moveTo(-hw, -half);
-        sh.absarc(0, -half, hw, Math.PI, 2 * Math.PI, false);
-        sh.lineTo(hwTop, half);
-        sh.absarc(0, half, hwTop, 0, Math.PI, false);
-        sh.lineTo(-hw, -half);
-        const depth = Math.max(d - 2 * bt, 0.02);
-        const g = new THREE.ExtrudeGeometry(sh, { depth, bevelEnabled: true, bevelSize: bs, bevelThickness: bt, bevelSegments: 2, curveSegments: 16 });
-        g.translate(0, 0, -depth / 2);
-        return g;
-    }
-    function mk2Link(a, b, w, d, material, aSprung, bSprung, wHub) {
-        if (NOVA_SIMPLE) return null;   // בלי זרועות ההשעיה
-        addSuspensionArmBetween(new THREE.Vector3(a[0], a[1], a[2]), new THREE.Vector3(b[0], b[1], b[2]), w, d, material, aSprung, bSprung);
-        const L = suspensionLinks[suspensionLinks.length - 1];
-        L.mk2Only = true;
-        L.mesh.geometry.dispose();
-        L.mesh.geometry = createMk2LinkGeometry(L.len0, w, d, wHub);
-        // חריץ כהה לאורך הזרוע, בצד שפונה למצלמה
-        const groove = new THREE.Mesh(new THREE.BoxGeometry(((w + (wHub || w)) / 2) * 0.26, L.len0 * 0.60, 0.03), mk2PlateMat);
-        groove.position.z = (a[2] >= 0 ? 1 : -1) * (d / 2 + 0.012);
-        L.mesh.add(groove);
-        return L;
-    }
-    function mk2Rod(a, b, radius, material, aSprung, bSprung) {
-        addSuspensionCylinderBetween(new THREE.Vector3(a[0], a[1], a[2]), new THREE.Vector3(b[0], b[1], b[2]), radius, material, 24, aSprung, bSprung);
-        const L = suspensionLinks[suspensionLinks.length - 1];
-        L.mk2Only = true;
-        return L;
-    }
-    // דיסק עגול עם ראש בורג משושה - פונה למצלמה
-    function mk2Boss(x, y, z, r, sprung) {
-        const g = new THREE.Group();
-        const disc = new THREE.Mesh(new THREE.CylinderGeometry(r, r, 0.08, 28), mk2BossMat);
-        disc.rotation.x = Math.PI / 2;
-        g.add(disc);
-        const ring = new THREE.Mesh(new THREE.TorusGeometry(r * 0.94, 0.024, 8, 32), mk2ArmMat);
-        ring.position.z = 0.042;
-        g.add(ring);
-        const bolt = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.42, r * 0.42, 0.11, 6), mk2ArmMat);
-        bolt.rotation.x = Math.PI / 2;
-        g.add(bolt);
-        g.position.set(x, y, z);
-        g.traverse(m => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } });
-        cannonGroup.add(g);
-        mk2OnlyParts.push(g);
-        if (sprung) suspensionJoints.push({ mesh: g, rest: new THREE.Vector3(x, y, z), mk2Only: true });
-        return g;
-    }
-
-    // קפיץ אמיתי (סליל דק ממתכת כהה) סביב מוט כרום וגוף בולם כהה, כמו בתמונת המטרה
-    const mk2DamperMat = new THREE.MeshStandardMaterial({ color: 0x15181c, roughness: 0.30, metalness: 0.85, envMap: mk2Env || null, envMapIntensity: 0.9 });
-    const mk2CoilMat = new THREE.MeshStandardMaterial({ color: 0x17191d, roughness: 0.38, metalness: 0.75, envMap: mk2Env || null, envMapIntensity: 1.1 });
-    function addMk2Spring(side, sgn) {
-        const z = sgn * 0.40;           // על החלק השטוח של צד הגוף (הפינות מעוגלות)
-        // הקצה התחתון מעל פסגת הצמיג הגדול (כדי שהקפיץ לא ייכנס לגומי)
-        const springTopY = MK2_WHEEL_Y + TIRE_OUTER_R * MK2_WHEEL_SCALE;
-        const top = new THREE.Vector3(side * 1.46 * NOVA_BODY_K, NOVA_BODY_BOTTOM + (1.72 - NOVA_BODY_BOTTOM) * NOVA_BODY_K + MK2_BODY_RAISE, z);
-        const bottom = new THREE.Vector3(side * (2.00 + 1.46 * (NOVA_BODY_K - 1)), MK2_WHEEL_Y + 0.26, z);
-        const dir = new THREE.Vector3().subVectors(bottom, top);
-        const length = dir.length();
-
-        const group = new THREE.Group();
-        group.position.copy(top).add(bottom).multiplyScalar(0.5);
-        group.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.clone().normalize());
-        cannonGroup.add(group);
-
-        // מוט כרום מרכזי + גוף בולם כהה בחצי התחתון
-        const rod = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, length, 16), mk2ArmMat);
-        rod.castShadow = true;
-        group.add(rod);
-        const dmp = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, length * 0.50, 20), suspensionDarkMetalMat);
-        dmp.position.y = -length * 0.22;
-        dmp.castShadow = true;
-        group.add(dmp);
-
-        // סליל קפיץ דק (הליקס) עם רווחים נראים בין הכריכות
-        const coilH = Math.max(length - 0.20, 0.2);
-        const coilTurns = 8, coilR = 0.20;
-        const helix = new THREE.Curve();
-        helix.getPoint = function (t, target) {
-            const ang = t * coilTurns * Math.PI * 2;
-            return (target || new THREE.Vector3()).set(Math.cos(ang) * coilR, (t - 0.5) * coilH, Math.sin(ang) * coilR);
+    // ==========================================================
+    // הטנק (tank-cannon.glb, נבנה ב-Blender): גוף + צריח + שני קנים זקופים + זחלים.
+    // זול לציור: הגלגלים מסתובבים בשיידר (בלי חלקים נפרדים), חוליות הזחל הן רשת אחת משוכפלת
+    // (InstancedMesh, קריאת ציור אחת לכל צד) שרצה לאורך מסלול הזחל לפי התנועה.
+    // ==========================================================
+    const TANK_GLB = 'tank-cannon.glb?v=1';
+    const TANK_S = 1.15;                      // גודל הטנק ביחס לתותח הקלאסי
+    const TANK_BARREL_X = 0.30;               // מיקום הקנים (יחידות המודל)
+    const TANK_MUZZLE_Y = 1.645;              // פתח הקנים
+    const tankRig = new THREE.Group();        // הקרקע של המודל (y=-0.425) = הקרקע של התותח
+    tankRig.scale.setScalar(TANK_S);
+    tankRig.position.y = -TIRE_GROUND_DROP * (1 - TANK_S);
+    tankRig.visible = false;
+    cannonGroup.add(tankRig);
+    const tankBody = new THREE.Group();       // גוף + צריח + קנים: מתנדנד קלות בהאצה ובבלימה
+    tankBody.position.y = 0.2;
+    tankRig.add(tankBody);
+    const tankRoll = { value: 0 };            // זווית הגלגול (בשיידר של הגלגלים)
+    const tank = { ready: false, barrels: null, links: [], path: null, pitch: 0, total: 0, prevX: 0, prevV: 0, rock: 0, recoil: 0 };
+    const TANK_COLLIDERS = (function () {
+        const S = TANK_S, y = v => -TIRE_GROUND_DROP + (v + 0.425) * S;
+        return [
+            { ax: -1.85 * S, ay: y(0.05), bx: 1.85 * S, by: y(0.05), r: 0.48 * S },     // גוף + זחלים
+            { ax: -0.85 * S, ay: y(0.62), bx: 0.85 * S, by: y(0.62), r: 0.30 * S },     // צריח
+            { ax: -TANK_BARREL_X * S, ay: y(0.95), bx: -TANK_BARREL_X * S, by: y(1.60), r: 0.12 * S },
+            { ax: TANK_BARREL_X * S, ay: y(0.95), bx: TANK_BARREL_X * S, by: y(1.60), r: 0.12 * S }
+        ];
+    })();
+    function tankWheelMaterial(src) {
+        const m = src.clone();
+        m.onBeforeCompile = sh => {
+            sh.uniforms.uRoll = tankRoll;
+            sh.vertexShader = 'attribute vec3 aWheel;\nuniform float uRoll;\n' + sh.vertexShader
+                .replace('#include <beginnormal_vertex>', `#include <beginnormal_vertex>
+                    float wa = uRoll * aWheel.z; float wc = cos(wa), ws = sin(wa);
+                    objectNormal.xy = vec2(wc * objectNormal.x - ws * objectNormal.y, ws * objectNormal.x + wc * objectNormal.y);`)
+                .replace('#include <begin_vertex>', `#include <begin_vertex>
+                    vec2 wp = transformed.xy - aWheel.xy;
+                    transformed.xy = aWheel.xy + vec2(wc * wp.x - ws * wp.y, ws * wp.x + wc * wp.y);`);
         };
-        const coil = new THREE.Mesh(new THREE.TubeGeometry(helix, coilTurns * 10, 0.072, 6, false), mk2CoilMat);
-        coil.castShadow = true;
-        group.add(coil);
-
-        // טבעות כסופות בשני קצות הקפיץ
-        [-1, 1].forEach(end => {
-            const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.24, 0.07, 24), mk2DamperMat);
-            collar.position.y = end * (length / 2 - 0.045);
-            collar.castShadow = true;
-            group.add(collar);
-        });
-
-        // עמוד חיבור קצר מפני הגוף אל קצה הקפיץ העליון (נע עם הגוף)
-        const zbBody = sgn * 0.875;
-        // תושבת ברזל צמודה לחלק השטוח של צד הגוף, והקפיץ תלוי עליה בעין עם בורג
-        const yb = 1.72;   // בקואורדינטות של הגוף (לפני ההגדלה) - התושבת גדלה יחד עם הגוף
-        nvAdd(mk2Head, new THREE.BoxGeometry(0.07, 0.56, 0.34), mk2PlateMat, side * 1.335, yb - 0.15, z, 0, 0, 0).castShadow = true;
-        nvAdd(mk2Head, new THREE.BoxGeometry(0.12, 0.20, 0.30), mk2PlateMat, side * 1.43, yb, z, 0, 0, 0).castShadow = true;
-        nvAdd(mk2Head, new THREE.CylinderGeometry(0.05, 0.05, 0.40, 14), mk2ArmMat, side * 1.46, yb, z, Math.PI / 2, 0, 0).castShadow = true;
-        [-0.20, 0.0, 0.20].forEach(dy => {
-            nvAdd(mk2Head, new THREE.CylinderGeometry(0.032, 0.032, 0.03, 6), mk2ArmMat, side * 1.375, yb - 0.15 + dy, z + sgn * 0.11, 0, 0, Math.PI / 2);
-            nvAdd(mk2Head, new THREE.CylinderGeometry(0.032, 0.032, 0.03, 6), mk2ArmMat, side * 1.375, yb - 0.15 + dy, z - sgn * 0.11, 0, 0, Math.PI / 2);
-        });
-
-        suspensionSprings.push({ group, a: top, b: bottom, aSprung: true, bSprung: false, len0: Math.max(length, 1e-6), mk2Only: true });
+        return m;
     }
-
-    [-1, 1].forEach(side => {
-        [1, -1].forEach(sgn => {
-            const zp = sgn * MK2_PLANE_Z;   // מישור הזרועות
-            const zb = sgn * 0.875;         // פני הגוף
-            const hx = side * MK2_HUB_X;
-            const zU = zp + sgn * 0.10;     // הזרוע העליונה בשכבה קדמית - נותן עומק
-            const upperBody = [side * 0.85, 1.86 + MK2_BODY_RAISE, sgn * 1.015];   // שורש עליון: פינת הפנים הקדמיות, ליד המצחייה
-            const lowerBody = [side * 0.66, 1.25 + MK2_BODY_RAISE, sgn * 0.985];   // שורש תחתון: תחתית הפנים הקדמיות, קרוב למרכז
-            const upperHub  = [hx - side * 0.72, MK2_WHEEL_Y + 0.82, zU];
-            const lowerHub  = [hx, MK2_WHEEL_Y, zp];
-            const lowerEnd  = [hx - side * 1.05, MK2_WHEEL_Y + 0.30, zp];   // הזרוע התחתונה נגמרת על הפינה של לוחית הטריז
-
-            // עמודי חיבור מוברגים מפני הגוף אל מישור הזרועות
-            if (!NOVA_SIMPLE) [upperBody, lowerBody].forEach(P => {
-                const post = nvAdd(mk2Head, new THREE.CylinderGeometry(0.10, 0.10, Math.abs(P[2] - zb) + 0.06, 16), nvSteel,
-                    P[0], P[1] - MK2_BODY_RAISE, (P[2] + zb) / 2 - sgn * 0.02, Math.PI / 2, 0, 0);
-                post.castShadow = true;
-            });
-
-            // שתי זרועות שטוחות ועבות במקביל + לוחית רכזת אנכית
-            // צלע מורמת ומעט כהה במרכז כל זרוע - ילד של הזרוע, כך שנמתחת ונעה איתה
-            mk2Link(upperBody, upperHub, sgn > 0 ? 0.38 : 0.30, 0.10, sgn > 0 ? mk2ArmMat : nvSteel, true, false, sgn > 0 ? 0.50 : 0.38);
-            mk2Link(lowerBody, lowerEnd, sgn > 0 ? 0.34 : 0.28, 0.10, sgn > 0 ? mk2ArmMat : nvSteel, true, false, sgn > 0 ? 0.46 : 0.36);
-            // (לוח הברך הוא עכשיו לוחית הטריז למטה)
-
-            // לוחית השורש: ברזל עבה ורחב בין שני הברגים בתחילת הזרוע (כמו במטרה)
-            mk2Link([upperBody[0], upperBody[1], upperBody[2] + sgn * 0.05], [lowerBody[0], lowerBody[1], lowerBody[2] + sgn * 0.05],
-                sgn > 0 ? 0.30 : 0.24, 0.07, sgn > 0 ? mk2ArmMat : nvSteel, true, true, sgn > 0 ? 0.34 : 0.26);
-
-            // פלטת חיבור רחבה שמחברת את שתי הזרועות לגלגל (כמו בתמונת המטרה) - רק בצד שפונה למצלמה
-            if (sgn > 0 && !NOVA_SIMPLE) {
-            const gShape = new THREE.Shape();
-            {
-                const KX = -side * 0.72, KY = 0.82, rH = 0.34, rK = 0.19;
-                const Lk = Math.hypot(KX, KY), ang = Math.atan2(KY, KX), beta = Math.acos((rH - rK) / Lk);
-                gShape.moveTo(rH * Math.cos(ang + beta), rH * Math.sin(ang + beta));
-                gShape.lineTo(KX + rK * Math.cos(ang + beta), KY + rK * Math.sin(ang + beta));
-                gShape.absarc(KX, KY, rK, ang + beta, ang - beta, true);
-                gShape.lineTo(rH * Math.cos(ang - beta), rH * Math.sin(ang - beta));
-                gShape.absarc(0, 0, rH, ang - beta, ang + beta - 2 * Math.PI, true);
+    function applyTankGlb(gltf) {
+        const root = gltf.scene;
+        const get = n => root.getObjectByName(n);
+        const link = get('TK_Link');
+        if (!link || !get('TK_Hull') || !get('TK_TrackF_Wheels')) return;
+        const ex = link.userData || {};
+        // חומרים: מתכת עם השתקפות רכה. הטנק לא מטיל צל ממפת הצללים (הזחלים מוסתרים מתחת לשריון והצל נראה מנותק);
+        // כתם הצל הרך שמתחת לתותח מספיק וזול יותר
+        const mats = {};
+        root.traverse(o => {
+            if (!o.isMesh) return;
+            const m = o.material;
+            if (!mats[m.name]) {
+                m.envMap = studioEnv; m.envMapIntensity = m.name === 'TK_Armor' ? 0.55 : 0.3;
+                mats[m.name] = m;
             }
-            gShape.closePath();
-            const gGeo = new THREE.ExtrudeGeometry(gShape, { depth: 0.12, bevelEnabled: true, bevelSize: 0.035, bevelThickness: 0.03, bevelSegments: 2, steps: 1 });
-            gGeo.translate(0, 0, -0.05);
-            const gusset = new THREE.Mesh(gGeo, mk2PlateMat);
-            gusset.position.set(hx, MK2_WHEEL_Y, zp - sgn * 0.02);
-            gusset.castShadow = true;
-            gusset.receiveShadow = true;
-            cannonGroup.add(gusset);
-            mk2OnlyParts.push(gusset);
-            {
-                const pts = [[-0.10 * side, -0.28], [-1.05 * side, 0.22], [-0.60 * side, 0.64]];
-                const wShape = new THREE.Shape();
-                for (let i = 0; i < 3; i++) {
-                    const prev = pts[(i + 2) % 3], cur = pts[i], next = pts[(i + 1) % 3];
-                    const dp = Math.hypot(prev[0] - cur[0], prev[1] - cur[1]), dn = Math.hypot(next[0] - cur[0], next[1] - cur[1]);
-                    const d = 0.16;
-                    const p1 = [cur[0] + (prev[0] - cur[0]) / dp * d, cur[1] + (prev[1] - cur[1]) / dp * d];
-                    const p2 = [cur[0] + (next[0] - cur[0]) / dn * d, cur[1] + (next[1] - cur[1]) / dn * d];
-                    if (i === 0) wShape.moveTo(p1[0], p1[1]); else wShape.lineTo(p1[0], p1[1]);
-                    wShape.quadraticCurveTo(cur[0], cur[1], p2[0], p2[1]);
+            o.castShadow = false;
+            o.receiveShadow = false;    // בלי צל של חלק על חלק (מרצד בתנועה)
+        });
+        tank.barrels = get('TK_Barrels');
+        ['TK_Hull', 'TK_Turret', 'TK_Barrels'].forEach(n => {
+            const o = get(n);
+            o.position.y -= 0.2;
+            tankBody.add(o);
+        });
+        ['TK_TrackF', 'TK_TrackB'].forEach(n => tankRig.add(get(n)));
+        // גלגלים: לכל קודקוד מרכז הגלגל שלו (aWheel = x, y, 1/רדיוס) והשיידר מסובב אותו
+        const W = ex.wheels || [];
+        const centers = [];
+        for (let k = 0; k + 2 < W.length; k += 3) centers.push([W[k], W[k + 1], W[k + 2]]);
+        const wheelMats = {};
+        ['TK_TrackF_Wheels', 'TK_TrackB_Wheels'].forEach(n => {
+            const o = get(n);
+            o.traverse(c => {
+                if (!c.isMesh) return;
+                const pos = c.geometry.attributes.position;
+                const aw = new Float32Array(pos.count * 3);
+                for (let v = 0; v < pos.count; v++) {
+                    const x = pos.getX(v);
+                    let best = 0, bd = 1e9;
+                    for (let k = 0; k < centers.length; k++) { const d = Math.abs(centers[k][0] - x); if (d < bd) { bd = d; best = k; } }
+                    aw[v * 3] = centers[best][0]; aw[v * 3 + 1] = centers[best][1]; aw[v * 3 + 2] = centers[best][2];
                 }
-                wShape.closePath();
-                const wGeo = new THREE.ExtrudeGeometry(wShape, { depth: 0.12, bevelEnabled: true, bevelSize: 0.035, bevelThickness: 0.03, bevelSegments: 2, steps: 1 });
-                wGeo.translate(0, 0, -0.05);
-                const wedge = new THREE.Mesh(wGeo, mk2PlateMat);
-                wedge.castShadow = true;
-                wedge.receiveShadow = true;
-                gusset.add(wedge);
-                mk2Boss(lowerEnd[0], lowerEnd[1], zp + sgn * 0.12, 0.09, false);
-            }
-            [[-0.72 * 0.5 / 0.8, 0.82 * 0.5 / 0.8], [0.14 / 0.8, -0.20 / 0.8]].forEach(bp => {
-                const bolt = new THREE.Mesh(mk2BoltGeo, nvFin);
-                bolt.rotation.x = Math.PI / 2;
-                bolt.position.set(side * bp[0] * 0.80, bp[1] * 0.80, sgn * 0.11);
-                bolt.castShadow = true;
-                gusset.add(bolt);
+                c.geometry.setAttribute('aWheel', new THREE.BufferAttribute(aw, 3));
+                const mn = c.material.name;
+                if (!wheelMats[mn]) wheelMats[mn] = tankWheelMaterial(c.material);
+                c.material = wheelMats[mn];
+                c.frustumCulled = false;
             });
-            }
-
-            // בולם הידראולי בין הזרועות: גוף כהה + מוט כרום שמחליק
-            const dBody = [side * 0.95, 1.40 + MK2_BODY_RAISE, sgn * 1.00];
-            const dHub  = [side * (MK2_HUB_X - 0.48), MK2_WHEEL_Y + 0.55, zp + sgn * 0.10];
-            const dMid  = [dBody[0] + (dHub[0] - dBody[0]) * 0.62, dBody[1] + (dHub[1] - dBody[1]) * 0.62, dBody[2]];
-            if (!NOVA_SIMPLE) {
-            mk2Rod(dBody, dMid, 0.115, mk2ArmMat, true, false);
-            mk2Rod(dMid, dHub, 0.07, mk2ArmMat, false, false);
-            }
-
-            // דיסקים עם ברגים בקצות הזרועות
-            const zf = zp + sgn * 0.10, zfU = zU + sgn * 0.12;
-            if (!NOVA_SIMPLE) {
-            mk2Boss(upperBody[0], upperBody[1], upperBody[2] + sgn * 0.11, 0.13, true);
-            mk2Boss(lowerBody[0], lowerBody[1], lowerBody[2] + sgn * 0.11, 0.13, true);
-            mk2Boss(upperHub[0], upperHub[1], zfU, 0.10, false);
-            mk2Boss(hx, MK2_WHEEL_Y, zf, 0.13, false);
-            }
-
-            // קפיץ סלילי שחור בין הגוף לגלגל (נראה מאחורי הזרועות, כמו בתמונת המטרה)
-            addMk2Spring(side, sgn);
+            tankRig.add(o);
         });
-    });
-
-    // הגוף הוגדל: נקודות הירי (פתחי הקנים) זזות איתו
-    MK2_MUZZLE_Y = NOVA_BODY_BOTTOM + (2.95 - NOVA_BODY_BOTTOM) * NOVA_BODY_K + MK2_BODY_RAISE;
-    for (let i = 0; i < MK2_BARREL_X.length; i++) MK2_BARREL_X[i] *= NOVA_BODY_K;
-
-    // ---- סימני צמיגים על הקרקע (רק כשהתותח האפור פעיל) ----
-    const mk2Tracks = new THREE.Group();
-    mk2Tracks.visible = false;
-    {
-        const tc = document.createElement('canvas');
-        tc.width = 256;
-        tc.height = 64;
-        const tx = tc.getContext('2d');
-        tx.clearRect(0, 0, 256, 64);
-        tx.fillStyle = 'rgba(28, 20, 10, 0.55)';
-        for (let i = 0; i < 16; i++) {
-            const x = i * 16 + 3;
-            tx.beginPath();
-            tx.moveTo(x, 6);
-            tx.lineTo(x + 9, 6);
-            tx.lineTo(x + 5, 58);
-            tx.lineTo(x - 4, 58);
-            tx.closePath();
-            tx.fill();
+        // חוליות הזחל: רשת אחת משוכפלת לאורך המסלול בכל צד
+        const P = ex.path || [];
+        const pts = [];
+        for (let k = 0; k + 1 < P.length; k += 2) pts.push([P[k], P[k + 1]]);
+        const cum = [0];
+        for (let k = 1; k <= pts.length; k++) {
+            const a = pts[k - 1], b = pts[k % pts.length];
+            cum.push(cum[k - 1] + Math.hypot(b[0] - a[0], b[1] - a[1]));
         }
-        const trackTex = new THREE.CanvasTexture(tc);
-        trackTex.wrapS = THREE.RepeatWrapping;
-        trackTex.repeat.set(28 / 5.12, 1);
-        const trackMat = new THREE.MeshBasicMaterial({
-            map: trackTex, transparent: true, depthWrite: false, fog: false,
-            polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2
+        tank.path = pts; tank.cum = cum; tank.total = cum[cum.length - 1];
+        tank.pitch = ex.pitch || 0.0923;
+        const count = ex.count || Math.round(tank.total / tank.pitch);
+        const tz = ex.tz || 0.88;
+        [tz, -tz].forEach(z => {
+            const im = new THREE.InstancedMesh(link.geometry, link.material, count);
+            im.userData.z = z;
+            im.frustumCulled = false;
+            tankRig.add(im);
+            tank.links.push(im);
         });
-        [-1, 1].forEach(sgn => {
-            const strip = new THREE.Mesh(new THREE.PlaneGeometry(28, 0.62), trackMat);
-            strip.rotation.x = -Math.PI / 2;
-            strip.position.set(0, 0.03, sgn * MK2_WHEEL_Z * CANNON_SCALE);
-            strip.renderOrder = 1;
-            mk2Tracks.add(strip);
+        tank.ready = true;
+        updateTankTracks(0);
+        idleRedraw(30);
+    }
+    const _tm = new THREE.Matrix4();
+    function updateTankTracks(d) {
+        const pts = tank.path, cum = tank.cum, L = tank.total;
+        let s0 = (-d) % L; if (s0 < 0) s0 += L;
+        tank.links.forEach(im => {
+            let seg = 0;
+            for (let k = 0; k < im.count; k++) {
+                let s = s0 + k * tank.pitch; if (s >= L) s -= L;
+                if (k === 0 || s < cum[seg]) seg = 0;
+                while (seg < pts.length - 1 && cum[seg + 1] < s) seg++;
+                const a = pts[seg], b = pts[(seg + 1) % pts.length];
+                const len = cum[seg + 1] - cum[seg] || 1e-6, u = (s - cum[seg]) / len;
+                const tx = (b[0] - a[0]) / len, ty = (b[1] - a[1]) / len;
+                // x = along the loop, y = inward (-normal), z = across
+                _tm.set(tx, -ty, 0, a[0] + (b[0] - a[0]) * u,
+                        ty, tx, 0, a[1] + (b[1] - a[1]) * u,
+                        0, 0, 1, im.userData.z,
+                        0, 0, 0, 1);
+                im.setMatrixAt(k, _tm);
+            }
+            im.instanceMatrix.needsUpdate = true;
         });
     }
-    scene.add(mk2Tracks);
-
-    function layoutSuspensionForLook(isMk2) {
-        // ההשעיה הקלאסית (זרועות, קפיצים, מפרקים, מסגרת מרכזית) מוסתרת כשהתותח האפור פעיל
-        suspensionLinks.forEach(L => { L.mesh.visible = L.mk2Only ? isMk2 : !isMk2; });
-        suspensionSprings.forEach(K => { K.group.visible = K.mk2Only ? isMk2 : !isMk2; });
-        suspensionJoints.forEach(J => { if (!J.mk2Only) J.mesh.visible = !isMk2; });
-        suspensionOuterParts.forEach(P => { P.mesh.visible = !isMk2; });
-        centralFrameParts.forEach(m => { m.visible = !isMk2; });
-        mk2OnlyParts.forEach(m => { m.visible = isMk2; });
-        cannonLookIsMk2 = isMk2; updateWallpaperBlob();
-        // הגלגלים: בתותח האפור הם רחוקים יותר מהגוף
-        cannonWheels.forEach((wheelOuter, i) => {
-            const baseX = wheelPositions[i][0];
-            wheelOuter.position.x = baseX + (isMk2 ? Math.sign(baseX) * MK2_WHEEL_SHIFT : 0);
-            wheelOuter.position.y = isMk2 ? MK2_WHEEL_Y : wheelPositions[i][1];
-            wheelOuter.position.z = isMk2 ? Math.sign(wheelPositions[i][2]) * MK2_WHEEL_Z : wheelPositions[i][2];
-            wheelOuter.scale.setScalar(isMk2 ? MK2_WHEEL_SCALE : 1);
-            const sw = wheelOuter_smooth[i];
-            if (sw) { sw.tire.visible = !isMk2; sw.smooth.visible = isMk2; sw.extra.forEach(m => { m.visible = !(isMk2 && NOVA_SIMPLE); }); }
-        });
-        // צמיגים עם גוון אבק חום-אפור כמו בתמונת המטרה (רק בתותח האפור)
-        wheelRubberMat.emissive.setHex(isMk2 ? 0x030303 : 0x000000);
-        // מכריחים עדכון אחד של הזרועות גם אם התותח במנוחה
-        suspensionMotion.rest = false;
+    function updateTank() {
+        if (!tank.ready) return;
+        const d = cannonGroup.position.x / (CANNON_SCALE * TANK_S);   // דרך שנסעה (יחידות המודל)
+        const v = d - tank.prevX;
+        const a = v - tank.prevV;
+        tank.prevX = d; tank.prevV = v;
+        if (Math.abs(v) > 1e-5) { tankRoll.value = -d; updateTankTracks(d); }
+        // החרטום צולל קצת בבלימה ומתרומם בהאצה
+        tank.rock += (Math.max(-0.03, Math.min(0.03, a * 1.6)) - tank.rock) * 0.12;
+        tankBody.rotation.z = tank.rock;
+        // רתיעה: הקנים יורדים ונדחפים בחזרה
+        tank.barrels.position.y = -0.2 - cannonRecoil * 0.35;
+    }
+    if (typeof THREE.GLTFLoader !== 'undefined') {
+        new THREE.GLTFLoader().load(TANK_GLB, applyTankGlb, undefined, e => console.warn('tank-cannon.glb not loaded', e));
     }
 
     // ==========================================================
@@ -2807,14 +2053,14 @@ window.addEventListener('DOMContentLoaded', () => {
     }
 
     // ---- חומרים (4 סטנדרטיים/בסיסיים + זכוכית + קרן) ----
-    const hvHullMat = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, emissive: 0x00030f, roughness: 0.26, metalness: 0.88, side: THREE.DoubleSide, envMap: mk2Env, envMapIntensity: 0.8 });
-    const hvBowlMat = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, emissive: 0x00061a, roughness: 0.34, metalness: 0.85, side: THREE.DoubleSide, envMap: mk2Env, envMapIntensity: 0.5 });
-    const hvDarkMat = new THREE.MeshStandardMaterial({ color: 0x0c1228, roughness: 0.5, metalness: 0.6, envMap: mk2Env, envMapIntensity: 0.25 });
-    const hvSteelMat = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.28, metalness: 0.9, envMap: mk2Env, envMapIntensity: 1.0 });
+    const hvHullMat = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, emissive: 0x00030f, roughness: 0.26, metalness: 0.88, side: THREE.DoubleSide, envMap: studioEnv, envMapIntensity: 0.8 });
+    const hvBowlMat = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, emissive: 0x00061a, roughness: 0.34, metalness: 0.85, side: THREE.DoubleSide, envMap: studioEnv, envMapIntensity: 0.5 });
+    const hvDarkMat = new THREE.MeshStandardMaterial({ color: 0x0c1228, roughness: 0.5, metalness: 0.6, envMap: studioEnv, envMapIntensity: 0.25 });
+    const hvSteelMat = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, roughness: 0.28, metalness: 0.9, envMap: studioEnv, envMapIntensity: 1.0 });
     const HV_BLUE = 0x0015ff;   // הכחול של התותח המרחף (#0015FF)
     const hvGlowMat = new THREE.MeshBasicMaterial({ color: 0xffffff, vertexColors: true });   // גווני כחול בזוהר (צבע לכל חלק), הפעימה משנה רק את הבהירות
     const hvLightMat = new THREE.MeshBasicMaterial({ color: 0xffffff, vertexColors: true });
-    const hvGlassMat = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, emissive: 0x000c6e, roughness: 0.08, metalness: 0.30, envMap: mk2Env, envMapIntensity: 0.35 });   // כיפה אטומה ומבריקה
+    const hvGlassMat = new THREE.MeshStandardMaterial({ color: 0xffffff, vertexColors: true, emissive: 0x000c6e, roughness: 0.08, metalness: 0.30, envMap: studioEnv, envMapIntensity: 0.35 });   // כיפה אטומה ומבריקה
     // זוהר אורך לכל חריץ/נורה: מרובע רך עם דעיכה אליפטית, בחיבור-אור, צמוד לדופן (לא ערפל כללי). רשת אחת סטטית לגוף ועוד אחת לקנים.
     const hvSmearMat = new THREE.MeshBasicMaterial({
         map: (function () {
@@ -3025,33 +2271,18 @@ window.addEventListener('DOMContentLoaded', () => {
         hvGlassMat.emissiveIntensity = 1.0 + 0.35 * Math.sin(time * 0.004 + 1);   // והכיפה מתחלפת בין בהיר לכהה
     }
 
-    // כשהתותח המרחף פעיל מסתירים את כל שאר החלקים של התותח (נשמר מצב קודם ומוחזר בהחלפה)
-    let hoverSavedVis = null;
-    function leaveHoverLook() {
-        if (!hoverSavedVis) return;
-        cannonGroup.children.forEach((c, i) => { if (i < hoverSavedVis.length) c.visible = hoverSavedVis[i]; });
-        hoverSavedVis = null;
-        hoverRig.visible = false;
-        hoverGlow.visible = false;
-        hoverRing.visible = false;
-        hoverRing2.visible = false;
+    // כשהתותח המרחף או הטנק פעילים מסתירים את כל שאר החלקים של התותח (נשמר מצב קודם ומוחזר בהחלפה)
+    let soloSavedVis = null;
+    function leaveSoloLook() {
+        if (soloSavedVis) cannonGroup.children.forEach((c, i) => { if (i < soloSavedVis.length) c.visible = soloSavedVis[i]; });
+        soloSavedVis = null;
+        [hoverRig, hoverGlow, hoverRing, hoverRing2, tankRig].forEach(o => { o.visible = false; });
+        updateWallpaperBlob();
     }
-    function enterHoverLook() {
-        hoverSavedVis = cannonGroup.children.map(c => c.visible);
-        cannonGroup.children.forEach(c => { c.visible = (c === hoverRig || c === hoverGlow || c === hoverRing || c === hoverRing2); });
-        mk2Tracks.visible = false;
-    }
-
-    // הקלה על הנובה: אין צללים אמיתיים לחלקים (נשאר צל הגוף הראשי + כתם הצל שעל הקרקע)
-    {
-        const noShadow = o => { if (o.isMesh) o.castShadow = false; };
-        const mainBody = mk2Head.children[0];
-        mk2Head.traverse(noShadow);
-        if (mainBody && mainBody.isMesh) mainBody.castShadow = true;
-        mk2OnlyParts.forEach(m => m.traverse(noShadow));
-        suspensionLinks.forEach(L => { if (L.mk2Only) L.mesh.traverse(noShadow); });
-        suspensionSprings.forEach(K => { if (K.mk2Only) K.group.traverse(noShadow); });
-        wheelOuter_smooth.forEach(w => { if (w && w.smooth) w.smooth.traverse(noShadow); });
+    function enterSoloLook(parts) {
+        soloSavedVis = cannonGroup.children.map(c => c.visible);
+        cannonGroup.children.forEach(c => { c.visible = parts.includes(c); });
+        updateWallpaperBlob();
     }
 
     // ==========================================
@@ -3132,21 +2363,15 @@ window.addEventListener('DOMContentLoaded', () => {
         suspensionJoints.forEach(J => keep.add(J.mesh));
         suspensionOuterParts.forEach(P => keep.add(P.mesh));
         wheelOuter_smooth.forEach(w => w.extra.forEach(m => keep.add(m)));
-        mk2OnlyParts.forEach(m => keep.add(m));
         classicBodyParts.forEach(m => keep.add(m));
         let saved = 0;
-        // גלגלים: כל קבוצה (צמיג, צמיג חלק, ציר) בנפרד כדי שהחלפת מראה ממשיכה לעבוד
+        // גלגלים: כל קבוצה (צמיג, ציר) בנפרד
         classicCannonWheels.forEach(wo => {
             const spin = wo.userData.spinGroup;
             [spin, ...spin.children.filter(c => c.isGroup)].forEach(grp => {
                 const r = mergeStaticMeshes(grp, keep);
                 saved += r.removed - r.added;
             });
-        });
-        // ראש הנובה (גוף, כיפה, מצחייה, לוחות וברגים) וקני הנובה
-        [mk2Head, mk2BarrelsRig].forEach(grp => {
-            const r = mergeStaticMeshes(grp, keep);
-            saved += r.removed - r.added;
         });
         window.__mergeSaved = saved;
     }
@@ -3362,7 +2587,7 @@ window.addEventListener('DOMContentLoaded', () => {
             const m = o.material;
             if (o.isMesh && m && !Array.isArray(m) && m.isMeshStandardMaterial && !m.transparent && !m.map && (m.metalness || 0) >= 0.12 && !noLineMats.has(m)) classicLineMats.add(m);
         }));
-        const skipMats = new Set([chromeMat, gunmetalMat, hubSteelMat, hubDarkMat]);   // חישוקי הגלגלים נשארים כמו שהם
+        const skipMats = new Set([chromeMat, gunmetalMat, hubDarkMat]);   // חישוקי הגלגלים נשארים כמו שהם
         const metalMats = new Set(), panelMats = new Set();
         const isMetal = m => m && !Array.isArray(m) && m.isMeshStandardMaterial && !m.transparent && !m.map
             && (m.metalness || 0) >= 0.12 && !((m.transmission || 0) > 0) && !skipMats.has(m);
@@ -3498,7 +2723,6 @@ window.addEventListener('DOMContentLoaded', () => {
             if (k >= 0) classicBodyParts.splice(k, 1);
         });
         glbBody.position.set(0, -BODY_PIVOT_Y, 0);
-        glbBody.visible = !cannonLookIsMk2;
         bodyRig.add(glbBody);
         classicBodyParts.push(glbBody);
         // ---- קנים: בתוך מכלול הרתיעה, באותו מקום בדיוק
@@ -3514,20 +2738,19 @@ window.addEventListener('DOMContentLoaded', () => {
             sw.extra.forEach(m => { if (m.parent) m.parent.remove(m); });
             sw.extra = [];
         });
-        // ---- המתלה הקלאסי הישן יוצא לגמרי (גם מהחישוב בכל פריים), הנובה לא נגעת
+        // ---- המתלה הקלאסי הישן יוצא לגמרי (גם מהחישוב בכל פריים)
         const drop = m => { if (m && m.parent) m.parent.remove(m); };
-        for (let k = suspensionLinks.length - 1; k >= 0; k--) if (!suspensionLinks[k].mk2Only) { drop(suspensionLinks[k].mesh); suspensionLinks.splice(k, 1); }
-        for (let k = suspensionSprings.length - 1; k >= 0; k--) if (!suspensionSprings[k].mk2Only) { drop(suspensionSprings[k].group); suspensionSprings.splice(k, 1); }
-        for (let k = suspensionJoints.length - 1; k >= 0; k--) if (!suspensionJoints[k].mk2Only) { drop(suspensionJoints[k].mesh); suspensionJoints.splice(k, 1); }
+        suspensionLinks.forEach(L => drop(L.mesh)); suspensionLinks.length = 0;
+        suspensionSprings.forEach(K => drop(K.group)); suspensionSprings.length = 0;
+        suspensionJoints.forEach(J => drop(J.mesh)); suspensionJoints.length = 0;
         suspensionOuterParts.forEach(P => drop(P.mesh)); suspensionOuterParts.length = 0;
         centralFrameParts.forEach(drop); centralFrameParts.length = 0;
         // ---- המתלה החדש מ-Blender:
         // עמודי הגלגל + בולמים וקפיצים: צמודים לגלגלים (לא זזים עם הגוף)
         root.children.slice().forEach(o => {
             if (!/^CL_Sus(Frame|Spring)_/.test(o.name)) return;
-            o.visible = !cannonLookIsMk2;
             cannonGroup.add(o);
-            centralFrameParts.push(o);   // מוסתר כשהנובה פעיל
+            centralFrameParts.push(o);
         });
         // זרועות: קורה אחת מ-Blender לכל זרוע, נמתחת בין הגוף (זז) לעמוד הגלגל (קבוע) - אותן נקודות בדיוק כמו במודל
         const ARM_Z = 0.27, KX = 1.68;
@@ -3543,7 +2766,6 @@ window.addEventListener('DOMContentLoaded', () => {
                 mesh.position.copy(a).add(b).multiplyScalar(0.5);
                 mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3().subVectors(b, a).normalize());
                 mesh.castShadow = true; mesh.receiveShadow = false; mesh.userData.glbMat = 'CL_ArmSteel';
-                mesh.visible = !cannonLookIsMk2;
                 cannonGroup.add(mesh);
                 suspensionLinks.push({ mesh, a, b, aSprung: true, bSprung: false, len0 });
             });
@@ -3551,31 +2773,21 @@ window.addEventListener('DOMContentLoaded', () => {
         classicGlbActive = true;
         suspensionMotion.rest = false;
         window.__classicGlb = true;
+        if (activeCannon !== 'classic') { leaveSoloLook(); setActiveCannon(activeCannon); }
     }
     if (typeof THREE.GLTFLoader !== 'undefined') {
         new THREE.GLTFLoader().load(CLASSIC_GLB, applyClassicGlb, undefined, e => console.warn('classic-cannon.glb not loaded', e));
     }
 
-    function applyCannonLook(isMk2) {
-        // הגוף הקלאסי (גוף, כיפה, קנים) מוסתר כשהתותח האפור פעיל; הגלגלים נשארים
-        classicBodyParts.forEach(part => { part.visible = !isMk2; });
-        mk2Head.visible = isMk2;
-        mk2Tracks.visible = isMk2;
-        layoutSuspensionForLook(isMk2);
-    }
-
     function setActiveCannon(type) {
         idleRedraw(30);
-        leaveHoverLook();
-        activeCannon = type === 'mk2' && advancedCannonOwned ? 'mk2' : (type === 'hover' && hoverCannonOwned ? 'hover' : 'classic');
-        advancedCannonGroup.visible = false;
-        // הנובה גדול יותר; כל החישובים (קליעים, התנגשויות, גלגלים) משתמשים ב-CANNON_SCALE החי
-        CANNON_SCALE = CANNON_BASE_SCALE * (activeCannon === 'mk2' ? NOVA_SIZE_BOOST : 1);
-        cannonGroup.scale.setScalar(CANNON_SCALE);
-        mk2Tracks.children.forEach((strip, i) => { strip.position.z = (i === 0 ? -1 : 1) * MK2_WHEEL_Z * CANNON_SCALE; });
-        applyCannonLook(activeCannon === 'mk2');
-        if (activeCannon === 'hover') enterHoverLook();
-        if (!MK2_PREVIEW) localStorage.setItem('bb3d_active_cannon', activeCannon);
+        leaveSoloLook();
+        activeCannon = type === 'tank' && tankCannonOwned ? 'tank' : (type === 'hover' && hoverCannonOwned ? 'hover' : 'classic');
+        cannonLook = activeCannon;
+        if (activeCannon === 'hover') enterSoloLook([hoverRig, hoverGlow, hoverRing, hoverRing2]);
+        else if (activeCannon === 'tank') enterSoloLook([tankRig, tankBlobRef]);
+        else updateWallpaperBlob();
+        localStorage.setItem('bb3d_active_cannon', activeCannon);
     }
 
     setActiveCannon(activeCannon);
@@ -3690,7 +2902,7 @@ window.addEventListener('DOMContentLoaded', () => {
 
     let cannonRecoil = 0;
     // גובה התותח נגזר מגיאומטריית הגלגל: תחתית הגלגל (מקומית) = -TIRE_GROUND_DROP, בקנה המידה החי של התותח.
-    // כך הגלגלים נוגעים בקרקע (פני השטח y=0.018) ולא שוקעים בה, גם בתותח הקלאסי וגם ב-MK2.
+    // כך הגלגלים נוגעים בקרקע (פני השטח y=0.018) ולא שוקעים בה.
     const GROUND_SURFACE_Y = 0.018;
     function getCannonBaseY() {
         return GROUND_SURFACE_Y + TIRE_GROUND_DROP * CANNON_SCALE + 0.01;
@@ -3731,9 +2943,6 @@ window.addEventListener('DOMContentLoaded', () => {
 
     const buyPowerBtn = document.getElementById('buy-power-btn');
     const buyRateBtn = document.getElementById('buy-rate-btn');
-    // בחירת תותח: שני כרטיסים קבועים בתוך כרטיס הפתיחה (index.html).
-    const cannonClassicBtn = document.getElementById('cannon-classic');
-    const cannonMk2Btn = document.getElementById('cannon-mk2');
 
     const mapButtons = Array.from(document.querySelectorAll('[data-map-id]'));
     mapButtons.forEach(btn => {
@@ -3837,8 +3046,8 @@ window.addEventListener('DOMContentLoaded', () => {
     const INV_ITEMS = [
         { kind: 'cannon', id: 'classic', name: 'Classic', icon: '⚙️', color: '#facc15', tag: 'CANNON',
           desc: 'The reliable twin-barrel cannon. Balanced, steady and easy to control.' },
-        { kind: 'cannon', id: 'mk2', name: 'Nova Cannon', icon: '🛡️', color: '#38bdf8', tag: 'CANNON',
-          desc: 'Armored off-road cannon with powered suspension and big tyres. Bigger, tougher and ready for anything.' },
+        { kind: 'cannon', id: 'tank', name: 'Titan Tank', icon: '🛡️', color: '#4f7cff', tag: 'CANNON',
+          desc: 'Heavy tracked tank with twin upright cannons and thick blue armor. Rolls steady on two wide tracks.' },
         { kind: 'cannon', id: 'hover', name: 'Hover Cannon', icon: '🛸', color: '#4ff0d8', tag: 'CANNON',
           desc: 'An alien flying saucer that glides above the sand on a cushion of green light. No wheels, no friction, pure speed.' },
         { kind: 'weapon', id: 'standard', name: 'Standard', icon: '🔫', color: '#fbbf24', tag: 'WEAPON',
@@ -3857,8 +3066,8 @@ window.addEventListener('DOMContentLoaded', () => {
 
     function invItemState(item) {
         if (item.kind === 'cannon') {
-            const price = item.id === 'mk2' ? ADVANCED_CANNON_PRICE : item.id === 'hover' ? HOVER_CANNON_PRICE : 0;
-            const owned = item.id === 'mk2' ? advancedCannonOwned : item.id === 'hover' ? hoverCannonOwned : true;
+            const price = item.id === 'tank' ? TANK_CANNON_PRICE : item.id === 'hover' ? HOVER_CANNON_PRICE : 0;
+            const owned = item.id === 'tank' ? tankCannonOwned : item.id === 'hover' ? hoverCannonOwned : true;
             const equipped = activeCannon === item.id || (item.id === 'classic' && activeCannon === 'classic');
             return { owned, equipped, price };
         }
@@ -3867,15 +3076,15 @@ window.addEventListener('DOMContentLoaded', () => {
     }
 
     function selectOrBuyCannon(id) {
-        if (id === 'mk2') {
-            if (!advancedCannonOwned) {
-                if (coins < ADVANCED_CANNON_PRICE) return;
-                coins -= ADVANCED_CANNON_PRICE;
-                advancedCannonOwned = true;
-                localStorage.setItem('bb3d_cannon_mk2_owned', '1');
+        if (id === 'tank') {
+            if (!tankCannonOwned) {
+                if (coins < TANK_CANNON_PRICE) return;
+                coins -= TANK_CANNON_PRICE;
+                tankCannonOwned = true;
+                localStorage.setItem('bb3d_cannon_tank_owned', '1');
                 localStorage.setItem('bb3d_coins', coins);
             }
-            setActiveCannon('mk2');
+            setActiveCannon('tank');
         } else if (id === 'hover') {
             if (!hoverCannonOwned) {
                 if (coins < HOVER_CANNON_PRICE) return;
@@ -4039,32 +3248,6 @@ window.addEventListener('DOMContentLoaded', () => {
     }
 
     // מצב כרטיס תותח: נבחר / בחר / מחיר (נעול אם אין מספיק מטבעות).
-    function renderCannonTile(btn, { selected, owned, label, locked }) {
-        if (!btn) return;
-        btn.classList.toggle('selected', selected);
-        btn.classList.toggle('owned', owned);
-        btn.disabled = !!locked;
-        const action = btn.querySelector('.map-action');
-        if (action) action.innerText = label;
-    }
-
-    function updateCannonTiles() {
-        const mk2Active = activeCannon === 'mk2';
-        const classicActive = activeCannon === 'classic';
-        renderCannonTile(cannonClassicBtn, {
-            selected: classicActive,
-            owned: true,
-            label: classicActive ? 'Selected' : 'Select',
-            locked: false
-        });
-        renderCannonTile(cannonMk2Btn, {
-            selected: mk2Active,
-            owned: advancedCannonOwned,
-            label: !advancedCannonOwned ? `${ADVANCED_CANNON_PRICE} C` : (mk2Active ? 'Selected' : 'Select'),
-            locked: !advancedCannonOwned && coins < ADVANCED_CANNON_PRICE
-        });
-    }
-
     function updateUI() {
         if (coinsValEl) coinsValEl.innerText = coins;
         if (scoreValEl) scoreValEl.innerText = score;
@@ -4090,7 +3273,6 @@ window.addEventListener('DOMContentLoaded', () => {
             const el = document.getElementById('rate-lvl-text');
             if (el) el.innerText = `Lvl ${fireRateLvl}`;
         }
-        updateCannonTiles();
         updateWeaponTiles();
         refreshLevelUpBtn();
         refreshInventory();
@@ -4111,26 +3293,6 @@ window.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    if (cannonClassicBtn) {
-        cannonClassicBtn.addEventListener('click', () => {
-            setActiveCannon('classic');
-            updateUI();
-        });
-    }
-
-    if (cannonMk2Btn) {
-        cannonMk2Btn.addEventListener('click', () => {
-            if (!advancedCannonOwned) {
-                if (coins < ADVANCED_CANNON_PRICE) return;
-                coins -= ADVANCED_CANNON_PRICE;
-                advancedCannonOwned = true;
-                localStorage.setItem('bb3d_cannon_mk2_owned', '1');
-                localStorage.setItem('bb3d_coins', coins);
-            }
-            setActiveCannon('mk2');
-            updateUI();
-        });
-    }
 
     // חנות מפות - הקנייה והשינוי נעשים במסך הפתיחה בלבד.
     mapCards.forEach(btn => {
@@ -5784,8 +4946,8 @@ window.addEventListener('DOMContentLoaded', () => {
         const rockR = data.size * 0.95;
         let impact = 0;
 
-        const isHover = activeCannon === 'hover';
-        for (const c of (isHover ? HOVER_COLLIDERS : CANNON_COLLIDERS)) {
+        const cols = activeCannon === 'hover' ? HOVER_COLLIDERS : activeCannon === 'tank' ? TANK_COLLIDERS : CANNON_COLLIDERS;
+        for (const c of cols) {
             const ax = cx + c.ax * s, ay = cy + c.ay * s;
             const bx = cx + c.bx * s, by = cy + c.by * s;
             const abx = bx - ax, aby = by - ay;
@@ -7477,7 +6639,7 @@ window.addEventListener('DOMContentLoaded', () => {
             const sc = nextStarCost(activeWeapon);
             if (sc !== null) goals.push({ label: `${WEAPONS[activeWeapon].name} → ★${getStars(activeWeapon) + 1}`, cost: sc });
         }
-        if (!advancedCannonOwned) goals.push({ label: 'Nova Cannon', cost: ADVANCED_CANNON_PRICE });
+        if (!tankCannonOwned) goals.push({ label: 'Titan Tank', cost: TANK_CANNON_PRICE });
         if (!hoverCannonOwned) goals.push({ label: 'Hover Cannon', cost: HOVER_CANNON_PRICE });
         const unaffordable = goals.filter(g => g.cost > coins).sort((a, b) => (a.cost - coins) - (b.cost - coins));
         if (unaffordable.length) return unaffordable[0];            // הכי קרוב להשגה
@@ -7792,35 +6954,12 @@ window.addEventListener('DOMContentLoaded', () => {
         // רתיעה מכנית של מכלול הקנים - בנוסף לתנועת הגוף.
         barrelAssembly.position.z +=
             ((-cannonRecoil * 0.65) - barrelAssembly.position.z) * 0.35;
-        mk2BarrelsRig.position.z = barrelAssembly.position.z - 0.05;
-        if (advancedCannonGroup.visible) {
-            advancedBarrelAssembly.position.y +=
-                ((advancedBarrelAssembly.userData.baseY - cannonRecoil * 0.35) - advancedBarrelAssembly.position.y) * 0.35;
-        }
 
         // הגלגלים נשארים על הקרקע; הגוף הוא זה שצולל ומתרומם על המתלים.
         cannonGroup.position.y = getCannonBaseY();
         if (activeCannon === 'hover') updateHoverCannon(time, targetX - cannonGroup.position.x);
+        else if (activeCannon === 'tank') updateTank();
         else updateSuspensionMotion();
-
-        // MK-II משתמש באותה תנועת גוף/מתלים בדיוק כמו התותח המקורי.
-        // הוא נשאר תותח חדש מבחינת העיצוב, אבל לא מקבל מערכת תנועה נפרדת.
-        if (activeCannon === 'mk2') {
-            advancedCannonGroup.position.set(
-                bodyRig.position.x,
-                bodyRig.position.y - BODY_PIVOT_Y + TIRE_GROUND_DROP * (MK2_SCALE - 1),
-                bodyRig.position.z
-            );
-            advancedCannonGroup.rotation.copy(bodyRig.rotation);
-            updateMk2Glow(time);
-
-            // הגלגלים של MK-II מסתובבים בדיוק כמו הגלגלים של התותח הקלאסי.
-            for (let wi = 0; wi < advancedCannonWheels.length && wi < classicCannonWheels.length; wi++) {
-                const srcSpin = classicCannonWheels[wi].userData.spinGroup;
-                const dstSpin = advancedCannonWheels[wi].userData.spinGroup;
-                if (srcSpin && dstSpin) dstSpin.rotation.z = srcSpin.rotation.z / (MK2_WS * MK2_SCALE);
-            }
-        }
 
         // ======================================
         // גלגול הגלגלים - תנועה אופקית אמיתית
@@ -7833,7 +6972,7 @@ window.addEventListener('DOMContentLoaded', () => {
         const wheelRadius = 0.60 * CANNON_SCALE;
         const spinAmount = wheelRadius > 0.001 ? wheelTravel / wheelRadius : 0;
 
-        if (activeCannon !== 'hover') cannonWheels.forEach(wheelOuter => {
+        if (activeCannon === 'classic') cannonWheels.forEach(wheelOuter => {
             if (wheelOuter.userData.spinGroup && Math.abs(spinAmount) > 0.000001) {
                 wheelOuter.userData.spinGroup.rotation.z -= spinAmount;
             }
@@ -7847,9 +6986,9 @@ window.addEventListener('DOMContentLoaded', () => {
         {
             // מיקום הקנים של התותח הפעיל
             let muzzleXs, muzzleY;
-            if (activeCannon === 'mk2') {
-                muzzleY = cannonGroup.position.y + MK2_MUZZLE_Y * CANNON_SCALE;
-                muzzleXs = MK2_BARREL_X.map(bxw => cannonGroup.position.x + bxw * CANNON_SCALE);
+            if (activeCannon === 'tank') {
+                muzzleY = cannonGroup.position.y + (tankRig.position.y + TANK_MUZZLE_Y * TANK_S) * CANNON_SCALE;
+                muzzleXs = [-1, 1].map(sd => cannonGroup.position.x + sd * TANK_BARREL_X * TANK_S * CANNON_SCALE);
             } else if (activeCannon === 'hover') {
                 muzzleY = cannonGroup.position.y + (hoverRig.position.y + HV_MUZZLE_Y * HV_SIZE) * CANNON_SCALE;
                 muzzleXs = [cannonGroup.position.x - HV_BARREL_X * HV_SIZE * CANNON_SCALE, cannonGroup.position.x + HV_BARREL_X * HV_SIZE * CANNON_SCALE];
@@ -8153,13 +7292,8 @@ window.addEventListener('DOMContentLoaded', () => {
         const lookY = 2.45 + cannonRecoil * 0.15;
         const lookZ = -8.1;
 
-        if (MK2_PREVIEW) {
-            camera.position.set(cannonX, 5.4, 12.5);
-            camera.lookAt(cannonX, 1.8, 0);
-        } else {
-            if (camShake > 0) { const k = camShake * camShake * 0.35; camera.position.x += (Math.random() - 0.5) * k; camera.position.y += (Math.random() - 0.5) * k; }
-            camera.lookAt(lookX, lookY, lookZ);
-        }
+        if (camShake > 0) { const k = camShake * camShake * 0.35; camera.position.x += (Math.random() - 0.5) * k; camera.position.y += (Math.random() - 0.5) * k; }
+        camera.lookAt(lookX, lookY, lookZ);
         if (mapUsesWallpaper) { camera.updateMatrixWorld(); panWallpaper(); }
 
         renderer.render(scene, camera);
