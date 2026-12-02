@@ -1834,9 +1834,10 @@ window.addEventListener('DOMContentLoaded', () => {
     // ==========================================================
     // הטנק (tank-cannon.glb, נבנה ב-Blender): גוף + צריח + שני קנים זקופים + זחלים.
     // זול לציור: הגלגלים מסתובבים בשיידר (בלי חלקים נפרדים), חוליות הזחל הן רשת אחת משוכפלת
-    // (InstancedMesh, קריאת ציור אחת לכל צד) שרצה לאורך מסלול הזחל לפי התנועה.
+    // (InstancedMesh, קריאת ציור אחת) שרצה לאורך מסלול הזחל לפי התנועה. רק הזחל שמול המצלמה נבנה:
+    // הצד הרחוק מוסתר לגמרי מאחורי הגוף.
     // ==========================================================
-    const TANK_GLB = 'tank-cannon.glb?v=1';
+    const TANK_GLB = 'tank-cannon.glb?v=2';
     const TANK_S = 1.15;                      // גודל הטנק ביחס לתותח הקלאסי
     const TANK_BARREL_X = 0.30;               // מיקום הקנים (יחידות המודל)
     const TANK_MUZZLE_Y = 1.645;              // פתח הקנים
@@ -1877,7 +1878,7 @@ window.addEventListener('DOMContentLoaded', () => {
         const root = gltf.scene;
         const get = n => root.getObjectByName(n);
         const link = get('TK_Link');
-        if (!link || !get('TK_Hull') || !get('TK_TrackF_Wheels')) return;
+        if (!link || !get('TK_Hull') || !get('TK_TrackF_Wheels')) return;   // (only the camera side's tracks: the far side is hidden behind the hull)
         const ex = link.userData || {};
         // חומרים: מתכת עם השתקפות רכה. הטנק לא מטיל צל ממפת הצללים (הזחלים מוסתרים מתחת לשריון והצל נראה מנותק);
         // כתם הצל הרך שמתחת לתותח מספיק וזול יותר
@@ -1898,13 +1899,13 @@ window.addEventListener('DOMContentLoaded', () => {
             o.position.y -= 0.2;
             tankBody.add(o);
         });
-        ['TK_TrackF', 'TK_TrackB'].forEach(n => tankRig.add(get(n)));
+        tankRig.add(get('TK_TrackF'));
         // גלגלים: לכל קודקוד מרכז הגלגל שלו (aWheel = x, y, 1/רדיוס) והשיידר מסובב אותו
         const W = ex.wheels || [];
         const centers = [];
         for (let k = 0; k + 2 < W.length; k += 3) centers.push([W[k], W[k + 1], W[k + 2]]);
         const wheelMats = {};
-        ['TK_TrackF_Wheels', 'TK_TrackB_Wheels'].forEach(n => {
+        ['TK_TrackF_Wheels'].forEach(n => {
             const o = get(n);
             o.traverse(c => {
                 if (!c.isMesh) return;
@@ -1937,7 +1938,7 @@ window.addEventListener('DOMContentLoaded', () => {
         tank.pitch = ex.pitch || 0.0923;
         const count = ex.count || Math.round(tank.total / tank.pitch);
         const tz = ex.tz || 0.88;
-        [tz, -tz].forEach(z => {
+        [tz].forEach(z => {
             const im = new THREE.InstancedMesh(link.geometry, link.material, count);
             im.userData.z = z;
             im.frustumCulled = false;
@@ -4946,7 +4947,8 @@ window.addEventListener('DOMContentLoaded', () => {
         const rockR = data.size * 0.95;
         let impact = 0;
 
-        const cols = activeCannon === 'hover' ? HOVER_COLLIDERS : activeCannon === 'tank' ? TANK_COLLIDERS : CANNON_COLLIDERS;
+        const isHover = activeCannon === 'hover';
+        const cols = isHover ? HOVER_COLLIDERS : activeCannon === 'tank' ? TANK_COLLIDERS : CANNON_COLLIDERS;
         for (const c of cols) {
             const ax = cx + c.ax * s, ay = cy + c.ay * s;
             const bx = cx + c.bx * s, by = cy + c.by * s;
