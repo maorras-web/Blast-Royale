@@ -254,8 +254,8 @@ window.addEventListener('DOMContentLoaded', () => {
         // ג'ונגל: שמש זהובה משמאל למעלה, החזר אור ירקרק-חום מהאדמה והעלים, אור אחורי זהוב רך
         // השמש שבתמונה נמצאת מאחור (מעל המקדש), לכן הצל נופל קדימה, לכיוון המצלמה, כמו בתמונת ההמחשה.
         // הצד הקדמי של התותח מקבל אור מילוי חם כדי שלא ייראה כהה.
-        jungle: { bg: 0x6f7a3e, tint: [0xe8d49a, 0x7c8a45, 0xffc060], sun: [0xffd08a, 1.35], hemi: [0xffe6b8, 0x6a6a3a, 0.58],
-                  rim: [0xffc46a, 1.0], fill: [0xffe2b0, 0.55], key: [0xffd590, 0.30], krim: [0xffbe5a, 0.40],
+        jungle: { bg: 0x6f7a3e, tint: [0xe6cca0, 0x8a6a3a, 0xd09048], sun: [0xffcf8a, 1.0], hemi: [0xf2dcb4, 0x6e5832, 0.42],
+                  rim: [0xffb860, 1.1], fill: [0xffdcb0, 0.48], key: [0xffd090, 0.14], krim: [0xffb050, 0.55],
                   sunPos: [-10, 30, -22], shadow: 0.55 }
     };
     let mapUsesWallpaper = false;
@@ -264,7 +264,7 @@ window.addEventListener('DOMContentLoaded', () => {
     function setCannonTint(sky, ground, rim) { cannonTint.sky.value.set(sky); cannonTint.ground.value.set(ground); cannonTint.rim.value.set(rim); }
     let classicBlobRef = null, cannonLook = 'classic';   // צל רך מתחת לתותח, רק במפת טפט
     function updateWallpaperBlob() {
-        if (classicBlobRef) classicBlobRef.visible = mapUsesWallpaper && (cannonLook === 'classic' || cannonLook === 'armored');
+        if (classicBlobRef) classicBlobRef.visible = false;   // הכתם העגול הוסר - נשאר רק הצל האמיתי של השמש
     }
     let wallpaperTex = null;
     // התמונה מצוירת על משטח אחד שממלא את המסך, בצבעים המקוריים בדיוק (בלי עיבוד התאורה של הסצנה)
@@ -325,6 +325,7 @@ window.addEventListener('DOMContentLoaded', () => {
             wallpaperTex = tex;
             wallpaperMat.uniforms.map.value = tex;
             fitWallpaper();
+            matchCannonsToWallpaper(mapId, tex.image);
             const bg = new THREE.Mesh(wallpaperGeo, wallpaperMat);
             bg.frustumCulled = false;
             bg.renderOrder = -1000;
@@ -357,6 +358,66 @@ window.addEventListener('DOMContentLoaded', () => {
         rimLight.intensity = L.rim[1];
         fillLight.color.set(L.fill[0]);
         fillLight.intensity = L.fill[1];
+    }
+
+    // ==========================================
+    // התותחים 'שייכים' למפה: ההשתקפות במתכת והגוונים של התאורה נלקחים מתמונת הרקע עצמה.
+    // נעשה פעם אחת כשהמפה נטענת (קנבס קטן + PMREM), בלי שום עלות בזמן המשחק.
+    // המדבר שומר על השתקפות השקיעה שצוירה ביד (MAP_PAINTED_ENV).
+    // ==========================================
+    const MAP_PAINTED_ENV = { sand: true };
+    let mapEnvTex = null;
+    function wallpaperEnvFromImage(img) {
+        const c = document.createElement('canvas'); c.width = 256; c.height = 128;
+        const g = c.getContext('2d');
+        const band = (sy, sh, dy, dh) => {   // חצי שמאלי רגיל, חצי ימני הפוך: מעטפת רציפה בלי תפר
+            g.drawImage(img, 0, sy, img.width, sh, 0, dy, 128, dh);
+            g.save(); g.translate(256, 0); g.scale(-1, 1); g.drawImage(img, 0, sy, img.width, sh, 0, dy, 128, dh); g.restore();
+        };
+        band(0, img.height * 0.55, 0, 64);                      // למעלה: שמיים ועצים
+        band(img.height * 0.62, img.height * 0.38, 64, 64);     // למטה: האדמה
+        g.fillStyle = 'rgba(0,0,0,0.25)'; g.fillRect(0, 64, 256, 64);   // הקרקע מחזירה פחות אור מהשמיים
+        const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding;
+        const pm = new THREE.PMREMGenerator(renderer);
+        const env = pm.fromEquirectangular(t).texture;
+        t.dispose(); pm.dispose();
+        return env;
+    }
+    function avgImageColor(img, y0, y1, maxCh) {   // צבע ממוצע של רצועה בתמונה, מנורמל לבהירות קבועה
+        const c = document.createElement('canvas'); c.width = 16; c.height = 8;
+        const g = c.getContext('2d');
+        g.drawImage(img, 0, img.height * y0, img.width, img.height * (y1 - y0), 0, 0, 16, 8);
+        const d = g.getImageData(0, 0, 16, 8).data; let r = 0, gg = 0, b = 0;
+        for (let i = 0; i < d.length; i += 4) { r += d[i]; gg += d[i + 1]; b += d[i + 2]; }
+        const m = Math.max(r, gg, b, 1);
+        return new THREE.Color(r / m * maxCh, gg / m * maxCh, b / m * maxCh);
+    }
+    function applyMapEnv() {   // מחליף את ההשתקפות בכל חומרי התותחים (גם אלה שנטענים אחר כך)
+        try {
+            const env = MAP_PAINTED_ENV[builtMapId] ? null : mapEnvTex;
+            const fix = m => {
+                if (!m || !m.isMeshStandardMaterial) return;
+                if (m.userData.envOrig === undefined) { if (!m.envMap) return; m.userData.envOrig = m.envMap; }
+                const want = env || m.userData.envOrig;
+                if (m.envMap !== want) { m.envMap = want; m.needsUpdate = true; }
+            };
+            cannonGroup.traverse(o => { if (o.material) [].concat(o.material).forEach(fix); });
+            armored.swaps.forEach(sw => { fix(sw.classic); fix(sw.armored); });
+            idleRedraw(30);
+        } catch (e) { /* התותח עוד לא נבנה - ייקרא שוב כשהוא נטען */ }
+    }
+    function matchCannonsToWallpaper(mapId, img) {
+        if (MAP_PAINTED_ENV[mapId] || !img) { applyMapEnv(); return; }
+        try {
+            const env = wallpaperEnvFromImage(img);
+            if (mapEnvTex) mapEnvTex.dispose();
+            mapEnvTex = env;
+            // גוון 'שמיים' מהחלק העליון של התמונה וגוון 'קרקע' מהחלק התחתון
+            const sky = avgImageColor(img, 0, 0.35, 0.92), ground = avgImageColor(img, 0.62, 1, 0.55);
+            cannonTint.sky.value.copy(sky); cannonTint.ground.value.copy(ground);
+            hemiLight.color.copy(sky); hemiLight.groundColor.copy(ground).multiplyScalar(0.8);
+        } catch (e) { console.warn('wallpaper env failed', e); }
+        applyMapEnv();
     }
 
     let builtMapId = null;
@@ -2526,7 +2587,7 @@ window.addEventListener('DOMContentLoaded', () => {
     // המתלים, הרתיעה, סיבוב הגלגלים והירי ממשיכים לעבוד כמו קודם - רק הצורה מוחלפת.
     // אם הקובץ לא נטען (אין רשת וכו'), נשאר התותח הישן שנבנה בקוד.
     // ==========================================================
-    const CLASSIC_GLB = 'classic-cannon.glb?v=7';
+    const CLASSIC_GLB = 'classic-cannon.glb?v=8';
     function classicGlbMat(src, hex, opts, plain) {
         const m = src.clone();
         m.vertexColors = false;
@@ -2569,6 +2630,7 @@ window.addEventListener('DOMContentLoaded', () => {
             let m = o.material;
             if (!mats[m.name]) {
                 if (m.name === 'AR_Glow') m = new THREE.MeshBasicMaterial({ color: 0xc8ecff });   // פסי האור: בהירים בלי תאורה
+                else if (/^CL_Rim/.test(m.name)) { m.envMap = null; m.metalness = Math.min(m.metalness, 0.35); m.roughness = Math.max(m.roughness, 0.72); }   // חישוקים מט, בלי זוהר
                 else { m.envMap = studioEnv; m.envMapIntensity = m.name === 'AR_Blue' || m.name === 'CL_Ring' ? 0.6 : m.name === 'AR_Slate' ? 0.22 : 0.4; }
                 mats[m.name] = m;
             }
@@ -2602,6 +2664,7 @@ window.addEventListener('DOMContentLoaded', () => {
         });
         armored.ready = true;
         applyArmoredLook(activeCannon === 'armored');
+        applyMapEnv();
         window.__armoredGlb = true;
     }
     let classicGlbActive = false;
@@ -2625,10 +2688,11 @@ window.addEventListener('DOMContentLoaded', () => {
             CL_Barrel: classicGlbMat(turMetalMat, 0x7486a6),
             CL_BarrelDk: classicGlbMat(turMetalMat, 0x404a5e),
             CL_Hole: hubDarkMat,
-            CL_Rubber: new THREE.MeshStandardMaterial({ color: 0x13161f, roughness: 0.95, metalness: 0.0 }),   // גומי אפור-כהה מט
-            CL_RimStar: classicGlbMat(chromeMat, 0x75849e),
-            CL_RimDark: gunmetalMat,
-            CL_RimLip: classicGlbMat(gunmetalMat, 0x2c3340, null, true),
+            CL_Rubber: new THREE.MeshStandardMaterial({ color: 0x111317, roughness: 0.95, metalness: 0.0 }),   // גומי אפור-כהה מט
+            // חישוקים מט, בלי זוהר: בלי אור קצה ובלי השתקפות חזקה (רק בגלגלים)
+            CL_RimStar: new THREE.MeshStandardMaterial({ color: 0x3e444b, metalness: 0.35, roughness: 0.72 }),
+            CL_RimDark: new THREE.MeshStandardMaterial({ color: 0x0b0d0f, metalness: 0.3, roughness: 0.8 }),
+            CL_RimLip: new THREE.MeshStandardMaterial({ color: 0x14171b, metalness: 0.3, roughness: 0.8 }),
             CL_ArmSteel: classicGlbMat(suspensionMetalMat, 0x4a5a78, { roughness: 0.38 }, true),
             CL_FrameDark: classicGlbMat(suspensionDarkMetalMat, 0x1a1f27, null, true),
             CL_Coil: suspensionRubberMat
@@ -2704,6 +2768,7 @@ window.addEventListener('DOMContentLoaded', () => {
         classicGlbActive = true;
         suspensionMotion.rest = false;
         window.__classicGlb = true;
+        applyMapEnv();
         if (activeCannon !== 'classic') { leaveSoloLook(); setActiveCannon(activeCannon); }
         new THREE.GLTFLoader().load(ARMORED_GLB, applyArmoredGlb, undefined, e => console.warn('armored-cannon.glb not loaded', e));
     }
@@ -2800,6 +2865,7 @@ window.addEventListener('DOMContentLoaded', () => {
     scene.add(
         cannonShadowSoft
     );
+    cannonShadow.visible = cannonShadowSoft.visible = false;   // כתמי הצל העגולים כבויים - הצל האמיתי של השמש מספיק
 
     // ==========================================
     // 5. משתני משחק
@@ -6888,7 +6954,7 @@ window.addEventListener('DOMContentLoaded', () => {
             const hvK = activeCannon === 'hover' ? 0.86 : 1;
             cannonShadow.scale.set(1.18 * shK * hvK, 0.76 * shK * hvK, 1);
             cannonShadowSoft.scale.set(1.10 * shK * hvK, 0.58 * shK * hvK, 1);
-            cannonShadow.visible = cannonShadowSoft.visible = activeCannon !== 'hover';   // בתותח המרחף יש כתם אור במקום צל
+            cannonShadow.visible = cannonShadowSoft.visible = false;   // בלי כתמי צל עגולים: הצל האמיתי של השמש מספיק
         }
         cannonRecoil *= 0.78;
 
