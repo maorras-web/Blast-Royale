@@ -170,7 +170,8 @@ window.addEventListener('DOMContentLoaded', () => {
 
     // מפה אחת בלבד: המדבר (תמונת רקע + צללים על החול).
     const MAPS = {
-        sand: { name: 'DESERT', label: 'Golden sands', price: 0 }   // לשנות price כדי להפוך את המפה לנעולה/בתשלום
+        sand: { name: 'DESERT', label: 'Golden sands', price: 0 },   // לשנות price כדי להפוך את המפה לנעולה/בתשלום
+        jungle: { name: 'JUNGLE', label: 'Lost temple', price: 300 }
     };
 
     let selectedMap = localStorage.getItem('bb3d_map');
@@ -233,8 +234,9 @@ window.addEventListener('DOMContentLoaded', () => {
         cannonGroup.add(side);
         cannonLightRefs = [key, rim, side];
         if (MAP_WALLPAPERS[selectedMap]) {   // שקיעה: אור קדמי חם, אור אחורי כתום כמו השמש שמאחורי הפירמידות
-            key.color.set(0xffc27a); key.intensity = 0.26;
-            rim.color.set(0xff9a45); rim.intensity = 0.55;
+            const L = WALLPAPER_LIGHTS[selectedMap] || WALLPAPER_LIGHTS.sand;
+            key.color.set(L.key[0]); key.intensity = L.key[1];
+            rim.color.set(L.krim[0]); rim.intensity = L.krim[1];
         }
     }
 
@@ -243,7 +245,19 @@ window.addEventListener('DOMContentLoaded', () => {
     // רקע טפט: מפה שהיא תמונה אחת במקום עולם תלת-ממדי (הרבה יותר קל לטלפונים חלשים).
     // להוסיף טפט למפה: לשים את התמונה בתיקיית המשחק ולרשום את שמה כאן.
     // ==========================================
-    const MAP_WALLPAPERS = { sand: 'bg_pyramids.jpg?v=3' };
+    const MAP_WALLPAPERS = { sand: 'bg_pyramids.jpg?v=3', jungle: 'bg_jungle.jpg?v=1' };
+    // תאורה לכל מפת טפט, כדי שהתותח ייראה שייך לתמונה
+    const WALLPAPER_LIGHTS = {
+        sand:   { bg: 0xc98a4a, tint: [0xa088c8, 0xe0a860, 0xff9a48], sun: [0xffb470, 1.65], hemi: [0xffc590, 0x9a6f3c, 0.42],
+                  rim: [0xff9440, 1.45], fill: [0xa98ac0, 0.24], key: [0xffc27a, 0.26], krim: [0xff9a45, 0.55],
+                  sunPos: [-8, 18, 12], shadow: 0.42 },
+        // ג'ונגל: שמש זהובה משמאל למעלה, החזר אור ירקרק-חום מהאדמה והעלים, אור אחורי זהוב רך
+        // השמש שבתמונה נמצאת מאחור (מעל המקדש), לכן הצל נופל קדימה, לכיוון המצלמה, כמו בתמונת ההמחשה.
+        // הצד הקדמי של התותח מקבל אור מילוי חם כדי שלא ייראה כהה.
+        jungle: { bg: 0x6f7a3e, tint: [0xe8d49a, 0x7c8a45, 0xffc060], sun: [0xffd08a, 1.35], hemi: [0xffe6b8, 0x6a6a3a, 0.58],
+                  rim: [0xffc46a, 1.0], fill: [0xffe2b0, 0.55], key: [0xffd590, 0.30], krim: [0xffbe5a, 0.40],
+                  sunPos: [-10, 30, -22], shadow: 0.55 }
+    };
     let mapUsesWallpaper = false;
     // גווני תאורה לתותחים לפי המפה: שמיים מלמעלה, החזר אור מהקרקע מלמטה, ואור קצה
     const cannonTint = { sky: { value: new THREE.Color(0xffc890) }, ground: { value: new THREE.Color(0x6f9a48) }, rim: { value: new THREE.Color(0xffb060) } };
@@ -289,16 +303,20 @@ window.addEventListener('DOMContentLoaded', () => {
     function restoreLightDefaults() {
         if (!lightDefaults) {
             lightDefaults = { rimPos: rimLight.position.clone(), rimCol: rimLight.color.getHex(), rimI: rimLight.intensity,
-                fillCol: fillLight.color.getHex(), fillI: fillLight.intensity, sunPos: sunLight.position.clone() };
+                fillCol: fillLight.color.getHex(), fillI: fillLight.intensity, sunPos: sunLight.position.clone(),
+                shTop: sunLight.shadow.camera.top, shBottom: sunLight.shadow.camera.bottom };
             return;
         }
         rimLight.position.copy(lightDefaults.rimPos); rimLight.color.set(lightDefaults.rimCol); rimLight.intensity = lightDefaults.rimI;
         fillLight.color.set(lightDefaults.fillCol); fillLight.intensity = lightDefaults.fillI;
         sunLight.position.copy(lightDefaults.sunPos);
+        sunLight.shadow.camera.top = lightDefaults.shTop; sunLight.shadow.camera.bottom = lightDefaults.shBottom;
+        sunLight.shadow.camera.updateProjectionMatrix();
     }
     function buildWallpaperMap(mapId) {
         mapUsesWallpaper = true;
-        scene.background = new THREE.Color(0xc98a4a);   // עד שהתמונה נטענת
+        const L = WALLPAPER_LIGHTS[mapId] || WALLPAPER_LIGHTS.sand;
+        scene.background = new THREE.Color(L.bg);   // עד שהתמונה נטענת
         new THREE.TextureLoader().load(MAP_WALLPAPERS[mapId], tex => {
             if (builtMapId !== mapId) { tex.dispose(); return; }
             tex.generateMipmaps = false;
@@ -314,7 +332,7 @@ window.addEventListener('DOMContentLoaded', () => {
             mapGroup.add(bg);
         });
         // קרקע שקופה: לא רואים אותה, רק את הצללים שנופלים עליה (התותח נוסע על החול שבתמונה)
-        const shadowGround = new THREE.Mesh(new THREE.PlaneGeometry(60, 90), new THREE.ShadowMaterial({ opacity: 0.42 }));
+        const shadowGround = new THREE.Mesh(new THREE.PlaneGeometry(60, 90), new THREE.ShadowMaterial({ opacity: L.shadow }));
         shadowGround.rotation.x = -Math.PI / 2;
         shadowGround.position.y = 0.0;
         shadowGround.receiveShadow = true;
@@ -323,18 +341,22 @@ window.addEventListener('DOMContentLoaded', () => {
         // תאורת שקיעה שמתאימה לתמונה: שמש חמה, אור אחורי כתום מימין (השמש שמאחורי הפירמידה),
         // השתקפות חול חמה מלמטה ומילוי סגלגל מהעננים. רק במפה הזאת - המפות האחרות מחזירות את הרגיל.
         restoreLightDefaults();
-        setCannonTint(0xa088c8, 0xe0a860, 0xff9a48);   // עננים סגולים, חול חם, שקיעה כתומה
-        sunLight.color.set(0xffb470);
-        sunLight.intensity = 1.65;
-        sunLight.position.set(-8, 18, 12);
-        hemiLight.color.set(0xffc590);
-        hemiLight.groundColor.set(0x9a6f3c);
-        hemiLight.intensity = 0.42;
+        setCannonTint(L.tint[0], L.tint[1], L.tint[2]);
+        sunLight.color.set(L.sun[0]);
+        sunLight.intensity = L.sun[1];
+        sunLight.position.set(L.sunPos[0], L.sunPos[1], L.sunPos[2]);
+        if (L.sunPos[2] < 0) {   // שמש מאחור: מסובבים את אזור הצללים כך שיכסה את הסלעים הרחוקים
+            sunLight.shadow.camera.top = -lightDefaults.shBottom; sunLight.shadow.camera.bottom = -lightDefaults.shTop;
+            sunLight.shadow.camera.updateProjectionMatrix();
+        }
+        hemiLight.color.set(L.hemi[0]);
+        hemiLight.groundColor.set(L.hemi[1]);
+        hemiLight.intensity = L.hemi[2];
         rimLight.position.set(10, 8, -30);
-        rimLight.color.set(0xff9440);
-        rimLight.intensity = 1.45;
-        fillLight.color.set(0xa98ac0);
-        fillLight.intensity = 0.24;
+        rimLight.color.set(L.rim[0]);
+        rimLight.intensity = L.rim[1];
+        fillLight.color.set(L.fill[0]);
+        fillLight.intensity = L.fill[1];
     }
 
     let builtMapId = null;
