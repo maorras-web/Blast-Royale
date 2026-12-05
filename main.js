@@ -2636,7 +2636,7 @@ window.addEventListener('DOMContentLoaded', () => {
     // קנים גבוהים על תושבת, כיסויי גלגלים וצבעים שחור-כחול. בזמן שהוא פעיל מחליפים רק את הגוף והקנים,
     // מוסיפים את כיסויי הגלגלים, ומחליפים חומרים בחלקים המשותפים (צמיגים, חישוקים, זרועות, קפיצים).
     // ==========================================================
-    const ARMORED_GLB = 'armored-cannon.glb?v=2';
+    const ARMORED_GLB = CLASSIC_TOON_ON ? 'armored-cannon-toon.glb?v=1' : 'armored-cannon.glb?v=2';
     const ARMORED_MUZZLE_Y = 3.10;            // פתח הקנים של התותח המשוריין (במודל)
     const classicParts = { body: null, barrels: null };
     const armored = { ready: false, body: null, barrels: null, barrelsY: 0, fenders: [], swaps: [] };
@@ -2648,7 +2648,6 @@ window.addEventListener('DOMContentLoaded', () => {
         armored.barrels.visible = on;
         armored.fenders.forEach(f => { f.visible = on; });
         armored.swaps.forEach(w => { w.mesh.material = on ? w.armored : w.classic; });
-        toonOutlines.forEach(o => { o.visible = !on; });
         idleRedraw(30);
     }
     function applyArmoredGlb(gltf) {
@@ -2657,6 +2656,28 @@ window.addEventListener('DOMContentLoaded', () => {
         const body = root.getObjectByName('CL_Body'), bars = root.getObjectByName('CL_Barrels');
         if (!body || !bars) return;
         const mats = {};
+        if (CLASSIC_TOON) {   // ---- קרטון: אותם חומרים מצוירים כמו בקלאסי, בצבעי המשוריין (כחול-כהה וכחול) + קו מתאר
+            const P = { CL_Chassis: 0x3b3a30, CL_Rubber: 0x3a3028, CL_RimStar: 0x8a7a50, CL_RimDark: 0x1c1a16, CL_RimLip: 0x4a4438,
+                CL_ArmSteel: 0x9aa0a6, CL_FrameDark: 0x2c2a24, CL_Coil: 0xc27a3a, AR_Olive: 0x7d8a52, AR_OliveDk: 0x5a6438,
+                AR_Metal: 0x5c626a, AR_Copper: 0xc27a3a, AR_Dark: 0x15171c };
+            const hasCol = !!(body.getObjectByProperty('type', 'Mesh') || body).geometry?.attributes.color;
+            const OUT = { AR_Olive: 1, AR_Metal: 1, AR_Copper: 1, CL_Chassis: 1 };
+            const outl = [];
+            root.traverse(o => {
+                if (!o.isMesh) return;
+                const n = o.material.name;
+                if (!mats[n]) {
+                    if (n === 'AR_Glow') mats[n] = new THREE.MeshBasicMaterial({ color: new THREE.Color(0x8fe8ff).convertSRGBToLinear(), toneMapped: false });
+                    else if (n === 'CL_Shine') mats[n] = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.82, depthWrite: false });
+                    else if (n === 'CL_Hole') mats[n] = new THREE.MeshBasicMaterial({ color: 0x080706 });
+                    else { mats[n] = paintMaterial(P[n] != null ? P[n] : 0x46526c); if (hasCol) mats[n].vertexColors = true; }
+                }
+                o.material = mats[n];
+                o.castShadow = !/AR_Dark|AR_Glow|CL_Shine/.test(n); o.receiveShadow = false;
+                if (OUT[n]) outl.push(o);
+            });
+            outl.forEach(o => { const ol = new THREE.Mesh(o.geometry, _toonOutlineMat); ol.castShadow = false; ol.userData.keep = true; o.add(ol); });
+        } else
         root.traverse(o => {
             if (!o.isMesh) return;
             let m = o.material;
@@ -2772,7 +2793,7 @@ window.addEventListener('DOMContentLoaded', () => {
                 #include <shadowmap_pars_vertex>
                 void main() {
                     #ifdef USE_COLOR
-                    vC = color;
+                    vC = color.rgb;
                     #endif
                     vec4 w = modelMatrix * vec4(position, 1.0);
                     vW = w.xyz;
