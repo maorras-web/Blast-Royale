@@ -71,6 +71,7 @@ window.addEventListener('DOMContentLoaded', () => {
         renderer.setPixelRatio(QUALITY.pixelRatio);
     }
 
+    const CLASSIC_TOON_ON = true;   // תותח בסגנון קרטון (מתאים למפות המצוירות)
     const renderer = new THREE.WebGLRenderer({ antialias: QUALITY.antialias, powerPreference: "high-performance" });
     renderer.setSize(window.innerWidth, window.innerHeight);
     renderer.setPixelRatio(QUALITY.pixelRatio);
@@ -80,6 +81,29 @@ window.addEventListener('DOMContentLoaded', () => {
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 0.88;
     document.body.appendChild(renderer.domElement);
+    // שכבת 'צבע' אחידה מעל כל התמונה (תותח + רקע): אור חם שזולג מכיוון השמש של הטפט ווינייטה עדינה בקצוות.
+    // זה div עם מעברי צבע של CSS - הדפדפן מצייר אותו פעם אחת, בלי עלות בכל פריים.
+    const sceneGrade = document.createElement('div');
+    sceneGrade.id = 'scene-grade';
+    sceneGrade.style.cssText = 'position:fixed;inset:0;pointer-events:none;';
+    renderer.domElement.after(sceneGrade);
+    function setGradeFromImage(img) {
+        try {
+            const W = 12, H = 24, c = document.createElement('canvas'); c.width = W; c.height = H;
+            const g = c.getContext('2d'); g.drawImage(img, 0, 0, W, H);
+            const d = g.getImageData(0, 0, W, H).data; let best = -1, bx = 0.2, by = 0.1, col = [255, 200, 130];
+            for (let y = 0; y < H * 0.45; y++) for (let x = 0; x < W; x++) {   // השמש = הנקודה הכי בהירה בחלק העליון
+                const i = (y * W + x) * 4, l = d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11;
+                if (l > best) { best = l; bx = (x + 0.5) / W; by = (y + 0.5) / H; col = [d[i], d[i + 1], d[i + 2]]; }
+            }
+            const m = Math.max(col[0], col[1], col[2], 1), w = col.map(v => Math.round(v / m * 255));
+            const rgb = w.join(',');
+            sceneGrade.style.background =
+                `radial-gradient(ellipse 95% 60% at ${(bx * 100).toFixed(0)}% ${(by * 100).toFixed(0)}%, rgba(${rgb},0.22), rgba(${rgb},0) 72%),` +
+                `linear-gradient(${bx < 0.5 ? 160 : 200}deg, rgba(${rgb},0.10), rgba(${rgb},0.03) 55%, rgba(${rgb},0.07)),` +
+                `radial-gradient(ellipse 125% 95% at 50% 46%, rgba(0,0,0,0) 60%, rgba(18,9,2,0.36) 100%)`;
+        } catch (e) { }
+    }
 
     // ==========================================
     // 1B. שכבת Color Grade קולנועית — ויזואלית בלבד
@@ -245,7 +269,7 @@ window.addEventListener('DOMContentLoaded', () => {
     // רקע טפט: מפה שהיא תמונה אחת במקום עולם תלת-ממדי (הרבה יותר קל לטלפונים חלשים).
     // להוסיף טפט למפה: לשים את התמונה בתיקיית המשחק ולרשום את שמה כאן.
     // ==========================================
-    const MAP_WALLPAPERS = { sand: 'bg_pyramids.jpg?v=3', jungle: 'bg_jungle.jpg?v=1' };
+    const MAP_WALLPAPERS = { sand: 'bg_pyramids.jpg?v=3', jungle: 'bg_jungle.jpg?v=2' };
     // תאורה לכל מפת טפט, כדי שהתותח ייראה שייך לתמונה
     const WALLPAPER_LIGHTS = {
         sand:   { bg: 0xc98a4a, tint: [0xa088c8, 0xe0a860, 0xff9a48], sun: [0xffb470, 1.65], hemi: [0xffc590, 0x9a6f3c, 0.42],
@@ -299,7 +323,7 @@ window.addEventListener('DOMContentLoaded', () => {
         wallpaperMat.uniforms.uvT.value.copy(t.matrix);
     }
     window.addEventListener('resize', fitWallpaper);
-    let lightDefaults = null;
+    let lightDefaults = null, mapShadowGround = null;
     function restoreLightDefaults() {
         if (!lightDefaults) {
             lightDefaults = { rimPos: rimLight.position.clone(), rimCol: rimLight.color.getHex(), rimI: rimLight.intensity,
@@ -326,6 +350,11 @@ window.addEventListener('DOMContentLoaded', () => {
             wallpaperMat.uniforms.map.value = tex;
             fitWallpaper();
             matchCannonsToWallpaper(mapId, tex.image);
+            setDustColorFromImage(tex.image);
+            setGradeFromImage(tex.image);
+            if (CLASSIC_TOON_ON && mapShadowGround) {   // צל בצבע חום-חם של הצללים בציור (לא שחור), כמו בטפט המצויר
+                mapShadowGround.material.color.copy(avgImageColor(tex.image, 0.7, 1.0, 0.42)).multiplyScalar(0.55);
+            }
             const bg = new THREE.Mesh(wallpaperGeo, wallpaperMat);
             bg.frustumCulled = false;
             bg.renderOrder = -1000;
@@ -333,7 +362,7 @@ window.addEventListener('DOMContentLoaded', () => {
             mapGroup.add(bg);
         });
         // קרקע שקופה: לא רואים אותה, רק את הצללים שנופלים עליה (התותח נוסע על החול שבתמונה)
-        const shadowGround = new THREE.Mesh(new THREE.PlaneGeometry(60, 90), new THREE.ShadowMaterial({ opacity: L.shadow }));
+        const shadowGround = mapShadowGround = new THREE.Mesh(new THREE.PlaneGeometry(60, 90), new THREE.ShadowMaterial({ opacity: L.shadow, depthWrite: false }));   // לא חוסם את האבק (אחרת חותך אותו בקו ישר)
         shadowGround.rotation.x = -Math.PI / 2;
         shadowGround.position.y = 0.0;
         shadowGround.receiveShadow = true;
@@ -2587,7 +2616,8 @@ window.addEventListener('DOMContentLoaded', () => {
     // המתלים, הרתיעה, סיבוב הגלגלים והירי ממשיכים לעבוד כמו קודם - רק הצורה מוחלפת.
     // אם הקובץ לא נטען (אין רשת וכו'), נשאר התותח הישן שנבנה בקוד.
     // ==========================================================
-    const CLASSIC_GLB = 'classic-cannon.glb?v=9';
+    const CLASSIC_GLB = CLASSIC_TOON_ON ? 'classic-cannon-toon.glb?v=1' : 'classic-cannon.glb?v=9';
+
     function classicGlbMat(src, hex, opts, plain) {
         const m = src.clone();
         m.vertexColors = false;
@@ -2617,6 +2647,7 @@ window.addEventListener('DOMContentLoaded', () => {
         armored.barrels.visible = on;
         armored.fenders.forEach(f => { f.visible = on; });
         armored.swaps.forEach(w => { w.mesh.material = on ? w.armored : w.classic; });
+        toonOutlines.forEach(o => { o.visible = !on; });
         idleRedraw(30);
     }
     function applyArmoredGlb(gltf) {
@@ -2635,6 +2666,8 @@ window.addEventListener('DOMContentLoaded', () => {
                 mats[m.name] = m;
             }
             o.material = mats[m.name];
+            if (/^CL_(Rubber|Rim)/.test(m.name) && !m.userData.gndDark) { m.userData.gndDark = true; darkenNearGround(m); }
+                if (!/Glass|Hole/.test(m.name)) /Rubber|Rim/.test(m.name) ? addGrime(m, 0.75, 0.22) : addGrime(m, 1, 0.6);   // גם בגלגלים של המשוריין
             // פרטים קטנים (ברגים, פסי אור) לא מטילים צל; שום חלק לא מקבל צל של חלק אחר (מרצד בתנועה)
             o.castShadow = !(m.name === 'AR_Rivet' || m.name === 'AR_Glow');
             o.receiveShadow = false;
@@ -2667,6 +2700,184 @@ window.addEventListener('DOMContentLoaded', () => {
         applyMapEnv();
         window.__armoredGlb = true;
     }
+    // ==========================================
+    // מגע עם הקרקע: בלי זה הגלגלים נראים מרחפים מעל הטפט
+    // 1) צל מגע: כתם כהה קטן ורך מתחת לכל צמיג (לא הכתם העגול הגדול שהוסר - רק בנקודת המגע).
+    // 2) החלק התחתון של הצמיג כהה יותר, כי הקרקע מסתירה ממנו את האור.
+    // ==========================================
+    const contactShadows = [];
+    function addContactShadows() {
+        const c = document.createElement('canvas'); c.width = c.height = 64;
+        const g = c.getContext('2d'), gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+        gr.addColorStop(0, 'rgba(18,10,3,0.95)'); gr.addColorStop(0.35, 'rgba(18,10,3,0.75)'); gr.addColorStop(0.7, 'rgba(18,10,3,0.3)'); gr.addColorStop(1, 'rgba(18,10,3,0)');
+        g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
+        const tex = new THREE.CanvasTexture(c); tex.encoding = THREE.sRGBEncoding;
+        const mat = new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false });
+        const geo = new THREE.PlaneGeometry(1, 1); geo.rotateX(-Math.PI / 2);
+        [[-1, 1], [1, 1], [-1, -1], [1, -1]].forEach(([sx, sz]) => {
+            const m = new THREE.Mesh(geo, mat);
+            m.scale.set(1.3, 1, 1.15);
+            m.renderOrder = -10;
+            m.userData = { keep: true, x: sx * 1.74, z: sz * 0.72 + 0.1 };   // קצת לכיוון המצלמה, כדי שיבלוט מתחת לצמיג
+            cannonGroup.add(m); contactShadows.push(m);
+        });
+        updateContactShadows();
+    }
+    function updateContactShadows() {
+        if (!contactShadows.length) return;
+        const s = cannonGroup.scale.y || 1, show = activeCannon !== 'hover';
+        contactShadows.forEach(m => {
+            m.visible = show;
+            m.position.set(m.userData.x, (0.006 - cannonGroup.position.y) / s, m.userData.z);
+        });
+    }
+    function darkenNearGround(m) {   // רק לחומרים פשוטים של הגלגל (בלי שיידר מיוחד משלהם)
+        m.onBeforeCompile = sh => {
+            sh.vertexShader = 'varying vec3 vGW;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n vGW = (modelMatrix * vec4(transformed, 1.0)).xyz;');
+            sh.fragmentShader = 'varying vec3 vGW;\n' + sh.fragmentShader.replace('#include <tonemapping_fragment>', 'gl_FragColor.rgb *= mix(0.35, 1.0, smoothstep(0.0, 0.42, vGW.y));\n#include <tonemapping_fragment>');
+        };
+        m.needsUpdate = true;
+    }
+    // ==========================================
+    // סגנון קרטון לתותח הקלאסי (מתאים למפות המצוירות)
+    // ==========================================
+    const CLASSIC_TOON = CLASSIC_TOON_ON;
+    const TOON_PAL = {
+        steel: 0x9aa2a8, steelLite: 0xc2c8cc, groove: 0x2a1a0e, chassis: 0x34383e, glass: 0x1f4f66, ring: 0xc8ccd0,
+        barrel: 0xb0b7bd, barrelDk: 0x4d5560, rubber: 0x2c2b2e, rimStar: 0x9aa0a6, rimDark: 0x1c1d20, rimLip: 0x3a3c40,
+        arm: 0x8e969d, frame: 0x30343a, coil: 0x26292e
+    };
+    // חומר 'מצויר': תאורה רכה בסגנון הטפט - אור שמיים/קרקע מהתמונה, שמש חמה מאחור שעוטפת את הצד המואר,
+    // הילה חמה בקצוות שפונים לשמש (כמו האור האחורי בציור) והצללה אפויה מ-Blender. חישוב אחד פשוט לכל פיקסל.
+    const PAINT_U = {
+        sunDir: { value: new THREE.Vector3(-0.3, 0.7, -0.6).normalize() }, sunCol: { value: new THREE.Color(0xffd7a0) },
+        sky: cannonTint.sky, ground: cannonTint.ground, rimCol: { value: new THREE.Color(0xffc070) },
+        P: { value: new THREE.Vector4(0.62, 0.55, 0.85, 1.0) }   // עוצמות: שמיים, שמש, הילה, כללי
+    };
+    function updatePaintUniforms() {
+        PAINT_U.sunDir.value.copy(sunLight.position).normalize();
+        PAINT_U.sunCol.value.copy(sunLight.color);
+        PAINT_U.rimCol.value.copy(cannonTint.rim.value);
+    }
+    function paintMaterial(hex, opts) {
+        const m = new THREE.ShaderMaterial({
+            uniforms: Object.assign({ base: { value: new THREE.Color(hex).convertSRGBToLinear() }, gloss: { value: (opts && opts.gloss) || 0 } }, PAINT_U),
+            vertexShader: `
+                varying vec3 vN; varying vec3 vW;
+                #ifdef USE_COLOR
+                varying vec3 vC;
+                #endif
+                #include <common>
+                #include <shadowmap_pars_vertex>
+                void main() {
+                    #ifdef USE_COLOR
+                    vC = color;
+                    #endif
+                    vec4 w = modelMatrix * vec4(position, 1.0);
+                    vW = w.xyz;
+                    vN = normalize(mat3(modelMatrix) * normal);
+                    gl_Position = projectionMatrix * viewMatrix * w;
+                }`,
+            fragmentShader: `
+                uniform vec3 base; uniform float gloss; uniform vec3 sunDir; uniform vec3 sunCol; uniform vec3 sky; uniform vec3 ground; uniform vec3 rimCol; uniform vec4 P;
+                varying vec3 vN; varying vec3 vW;
+                #ifdef USE_COLOR
+                varying vec3 vC;
+                #endif
+                void main() {
+                    vec3 N = normalize(vN);
+                    vec3 V = normalize(cameraPosition - vW);
+                    float ao = 1.0, edge = 0.0;
+                    #ifdef USE_COLOR
+                    ao = vC.r; edge = vC.g;
+                    #endif
+                    // צבע 'מצויר': שינויי גוון עדינים על פני החלק (כמו מכחול), לא צבע אחיד של פלסטיק
+                    vec3 q = vW * 2.3;
+                    float nz = sin(q.x * 1.7 + sin(q.y * 2.1)) * sin(q.z * 1.9 + sin(q.x * 1.3)) * sin(q.y * 1.5 + q.z * 0.7);
+                    vec3 b = base * (1.0 + nz * 0.09);
+                    // הצללה 'מצוירת' כמו בטפט: שני גוונים ברורים (אור וצל) עם מעבר קצר, והצל חם-חום ולא שחור
+                    float ndl = dot(N, sunDir) + (ao - 1.0) * 0.9;
+                    float diff = smoothstep(-0.02, 0.1, ndl);
+                    vec3 lit = b * (sky * P.x + sunCol * P.y);
+                    vec3 shd = b * mix(ground, sky, 0.45) * 0.78 * vec3(1.0, 0.9, 0.8);
+                    float gnd = mix(0.45, 1.0, smoothstep(0.0, 0.42, vW.y));      // קרוב לקרקע = כהה (הקרקע מסתירה את האור), הגלגלים 'יושבים' עליה
+                    vec3 col = mix(shd, lit, diff) * mix(0.8, 1.0, ao) * gnd;
+                    col = mix(col, col * 1.55 + rimCol * 0.06, edge * smoothstep(0.05, 0.7, N.y) * 0.65);   // קצוות עליונים בהירים, כמו משיכת מכחול
+                    float fr = pow(1.0 - max(dot(N, V), 0.0), 2.6);
+                    float rimSide = smoothstep(-0.35, 0.45, dot(N, sunDir) + 0.15) * smoothstep(-0.15, 0.45, N.y) * smoothstep(0.15, 0.6, vW.y);   // רק בקצוות העליונים, לא בתחתית
+                    col += rimCol * fr * rimSide * P.z * (0.35 + 0.65 * ao);       // הילה חמה בצד של השמש
+                    if (gloss > 0.0) { vec3 H = normalize(V + vec3(-0.45, 0.8, 0.4)); col += vec3(1.0) * pow(max(dot(N, H), 0.0), 60.0) * gloss; }
+                    gl_FragColor = vec4(col * P.w, 1.0);
+                    #include <tonemapping_fragment>
+                    #include <encodings_fragment>
+                }`,
+            vertexColors: false   // נדלק רק כשהקובץ כולל את ההצללה האפויה
+        });
+        return m;
+    }
+    let _toonGrad2 = null;
+    function toonGradient2() {   // אור וצל בלבד, הצל לא כהה מדי (כמו בציור)
+        if (_toonGrad2) return _toonGrad2;
+        _toonGrad2 = new THREE.DataTexture(new Uint8Array([150, 150, 150, 255, 255, 255, 255, 255]), 2, 1, THREE.RGBAFormat);
+        _toonGrad2.minFilter = _toonGrad2.magFilter = THREE.NearestFilter; _toonGrad2.generateMipmaps = false; _toonGrad2.needsUpdate = true;
+        return _toonGrad2;
+    }
+    let _toonGrad = null;
+    function toonGradient() {   // 3 גוונים: צל, ביניים, אור (גבולות חדים כמו בציור)
+        if (_toonGrad) return _toonGrad;
+        const d = new Uint8Array([64, 64, 64, 255, 140, 140, 140, 255, 220, 220, 220, 255]);
+        _toonGrad = new THREE.DataTexture(d, 3, 1, THREE.RGBAFormat);
+        _toonGrad.minFilter = _toonGrad.magFilter = THREE.NearestFilter;
+        _toonGrad.generateMipmaps = false; _toonGrad.needsUpdate = true;
+        return _toonGrad;
+    }
+    // קו מתאר: עותק של החלק, מנופח קצת החוצה ומצויר רק מאחור בצבע חום-כהה (טכניקה זולה וקלאסית).
+    // רק על החלקים הגדולים - לא על פרטים קטנים ולא על החישוקים, כדי שלא יהיו קווים פנימיים צפופים.
+    const TOON_OUTLINE_PARTS = { CL_Steel: 1, CL_Chassis: 1, CL_Glass: 1, CL_Ring: 1, CL_Barrel: 1, CL_BarrelDk: 1, CL_Rubber: 1, CL_ArmSteel: 1, CL_FrameDark: 1 };
+    const toonOutlines = [];
+    let _toonOutlineMat = null;
+    function addToonOutlines(group) {
+        if (!_toonOutlineMat) {
+            _toonOutlineMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0x24160a).convertSRGBToLinear(), side: THREE.BackSide });
+            _toonOutlineMat.onBeforeCompile = sh => {
+                sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n transformed += normal * 0.02;');
+            };
+        }
+        const list = [];
+        group.traverse(o => { if (o.isMesh && TOON_OUTLINE_PARTS[o.userData.glbMat] && !o.userData.toonOutlined) list.push(o); });
+        list.forEach(o => {
+            o.userData.toonOutlined = true;
+            const ol = new THREE.Mesh(o.geometry, _toonOutlineMat);
+            ol.castShadow = ol.receiveShadow = false;
+            ol.userData.keep = true;
+            o.add(ol); toonOutlines.push(ol);
+        });
+    }
+    // לכלוך ואבק על התותח: חלק תחתון (גלגלים, שלדה) מאובק בצבע האדמה של המפה, וכתמים דקים למעלה.
+    // מחושב בשיידר בלי טקסטורה - כמעט בחינם. הצבע מתעדכן לבד עם המפה (אותו צבע של אבק הגלגלים).
+    function addGrime(m, strength, tone) {
+        if (!m || !m.isMeshStandardMaterial || m.userData.grime) return;
+        m.userData.grime = true;
+        const prev = m.onBeforeCompile, prevKey = m.customProgramCacheKey, k = (strength || 1).toFixed(2), tn = (tone || 0.6).toFixed(2);
+        m.onBeforeCompile = function (sh, r) {
+            if (prev) prev.call(this, sh, r);
+            sh.uniforms.grimeCol = dust.color;
+            sh.vertexShader = 'varying vec3 vGrW; varying vec3 vGrL;\n' + sh.vertexShader.replace('#include <project_vertex>', '#include <project_vertex>\n vGrW = (modelMatrix * vec4(transformed, 1.0)).xyz; vGrL = transformed;');
+            sh.fragmentShader = 'uniform vec3 grimeCol; varying vec3 vGrW; varying vec3 vGrL;\n'
+                + 'float grH(vec3 p){ return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }\n'
+                + 'float grN(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);\n'
+                + ' return mix(mix(mix(grH(i), grH(i + vec3(1,0,0)), f.x), mix(grH(i + vec3(0,1,0)), grH(i + vec3(1,1,0)), f.x), f.y),\n'
+                + '            mix(mix(grH(i + vec3(0,0,1)), grH(i + vec3(1,0,1)), f.x), mix(grH(i + vec3(0,1,1)), grH(i + vec3(1,1,1)), f.x), f.y), f.z); }\n'
+                + sh.fragmentShader
+                .replace('void main() {', 'void main() {\n float grNs = grN(vGrL * 3.2) * 0.65 + grN(vGrL * 10.0) * 0.35;\n'
+                    + ' float grA = clamp(((1.0 - smoothstep(0.05, 1.0, vGrW.y)) * (0.3 + grNs * 0.85) + smoothstep(0.58, 0.85, grNs) * 0.16 + 0.04) * ' + k + ', 0.0, 0.72);')
+                .replace('#include <color_fragment>', 'diffuseColor.rgb = mix(diffuseColor.rgb, grimeCol * ' + tn + ', grA);\n#include <color_fragment>')
+                .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = mix(roughnessFactor, 1.0, grA);')
+                .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\n metalnessFactor = mix(metalnessFactor, 0.0, grA);');
+        };
+        m.customProgramCacheKey = () => (prevKey ? prevKey.call(m) : '') + '|grime' + k + tn + '|' + (prev ? prev.toString() : '');
+        m.needsUpdate = true;
+    }
     let classicGlbActive = false;
     function applyClassicGlb(gltf) {
         idleRedraw(30);
@@ -2697,10 +2908,24 @@ window.addEventListener('DOMContentLoaded', () => {
             CL_FrameDark: classicGlbMat(suspensionDarkMetalMat, 0x1a1f27, null, true),
             CL_Coil: suspensionRubberMat
         };
+        // ---- סגנון קרטון: 3 גווני הצללה בלבד, צבעים חמים, הבהקים מצוירים (CL_Shine) וקו מתאר חיצוני.
+        // זול יותר מהמתכת המבריקה (בלי השתקפויות), כדי שהתותח ייראה כאילו צויר יחד עם המפה.
+        if (CLASSIC_TOON) {
+            const tone = (hex, opts) => paintMaterial(hex, opts);
+            Object.assign(mats, {
+                CL_Steel: tone(TOON_PAL.steel), CL_SteelLite: tone(TOON_PAL.steelLite), CL_Groove: tone(TOON_PAL.groove),
+                CL_Chassis: tone(TOON_PAL.chassis), CL_Glass: tone(TOON_PAL.glass, { gloss: 0.22 }), CL_Ring: tone(TOON_PAL.ring),
+                CL_Barrel: tone(TOON_PAL.barrel), CL_BarrelDk: tone(TOON_PAL.barrelDk), CL_Hole: new THREE.MeshBasicMaterial({ color: 0x080706 }),
+                CL_Rubber: tone(TOON_PAL.rubber), CL_RimStar: tone(TOON_PAL.rimStar), CL_RimDark: tone(TOON_PAL.rimDark), CL_RimLip: tone(TOON_PAL.rimLip),
+                CL_ArmSteel: tone(TOON_PAL.arm), CL_FrameDark: tone(TOON_PAL.frame), CL_Coil: tone(TOON_PAL.coil),
+                CL_Shine: new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.82, depthWrite: false })
+            });
+        }
         // הצללה 'אפויה' מ-Blender (צבע לכל נקודה במודל): חריצים ופינות כהים יותר, כמו ברינדור של Blender.
         // מחושב מראש, אז בזמן המשחק זה כמעט בחינם. רק אם הקובץ באמת כולל את ההצללה (אחרת הכל היה יוצא שחור)
         if (glbBody.geometry && glbBody.geometry.attributes.color) {
             Object.keys(mats).forEach(k => {
+                if (k === 'CL_Shine') return;
                 let m = mats[k];
                 if (m === darkMetalMat || m === hubDarkMat || m === suspensionRubberMat) {   // חומרים משותפים עם חלקים אחרים: עותק
                     const c = m.clone();
@@ -2717,7 +2942,7 @@ window.addEventListener('DOMContentLoaded', () => {
             o.userData.glbMat = nm;
             if (mats[nm]) { o.material.dispose(); o.material = mats[nm]; }
             // פרטים דקים לא מטילים צל (צל של חריץ ברוחב 2 מ"מ על הגוף מרצד כשהתותח זז)
-            const detail = nm === 'CL_Groove' || nm === 'CL_SteelLite' || nm === 'CL_Hole';
+            const detail = nm === 'CL_Groove' || nm === 'CL_SteelLite' || nm === 'CL_Hole' || nm === 'CL_Shine';
             o.castShadow = !detail;
             // התותח לא מקבל צל ממפת הצללים: צל של חלק אחד על חלק אחר (קנים על הכיפה, זרועות על הגוף)
             // 'זוחל' ומרצד כשהתותח זז, כי מפת הצללים גסה מהפרטים. הצל של התותח על הקרקע נשאר.
@@ -2779,6 +3004,10 @@ window.addEventListener('DOMContentLoaded', () => {
                 suspensionLinks.push({ mesh, a, b, aSprung: true, bSprung: false, len0 });
             });
         }));
+        if (!CLASSIC_TOON) ['CL_Rubber', 'CL_RimStar', 'CL_RimDark', 'CL_RimLip'].forEach(k => darkenNearGround(mats[k]));
+        if (!CLASSIC_TOON) Object.keys(mats).forEach(k => { if (k !== 'CL_Glass' && k !== 'CL_Hole') /Rubber|Rim/.test(k) ? addGrime(mats[k], 0.75, 0.22) : addGrime(mats[k], 1, 0.6); });   // אבק ולכלוך
+        addContactShadows();
+        if (CLASSIC_TOON) addToonOutlines(cannonGroup);
         classicGlbActive = true;
         suspensionMotion.rest = false;
         window.__classicGlb = true;
@@ -4571,6 +4800,73 @@ window.addEventListener('DOMContentLoaded', () => {
         };
         return stoneBlockTex;
     }
+    // ---- קרטון: פאות אבן מצוירות (נוצרות בקוד, בלי קבצי תמונה): אבן חול בגוונים שטוחים, מסגרת חצובה,
+    // כמה סימנים חרוטים וסדקים צבעוניים לפי החוזק. קו מתאר חום-כהה כמו בטפט.
+    let toonStoneTex = null;
+    function getToonStoneTextures() {
+        if (toonStoneTex) return toonStoneTex;
+        const N = 256, rnd = (a => () => (a = (a * 16807) % 2147483647) / 2147483647)(7);
+        const crackCols = [null, '#5fe06a', '#ff5a2e', '#ffc23a'];
+        const cracks = [];
+        for (let i = 0; i < 3; i++) {   // אותם סדקים בכל הגרסאות
+            let x = N * (0.15 + rnd() * 0.7), y = rnd() < 0.5 ? 6 : N - 6; const pts = [[x, y]];
+            for (let k = 0; k < 4; k++) { x += (rnd() - 0.5) * 60; y += (y < N / 2 ? 1 : -1) * (14 + rnd() * 16); pts.push([x, y]); }
+            cracks.push(pts);
+        }
+        const glyphs = (g) => {   // סימנים חרוטים פשוטים במסגרת (עיגול, עין, זיגזג, משולש)
+            const draw = (cx, cy, k) => {
+                g.beginPath();
+                if (k === 0) g.arc(cx, cy, 7, 0, 6.283);
+                else if (k === 1) { g.ellipse(cx, cy, 10, 5, 0, 0, 6.283); g.moveTo(cx + 2.5, cy); g.arc(cx, cy, 2.5, 0, 6.283); }
+                else if (k === 2) { g.moveTo(cx - 9, cy + 4); g.lineTo(cx - 3, cy - 4); g.lineTo(cx + 3, cy + 4); g.lineTo(cx + 9, cy - 4); }
+                else { g.moveTo(cx, cy - 7); g.lineTo(cx + 7, cy + 6); g.lineTo(cx - 7, cy + 6); g.closePath(); }
+                g.stroke();
+            };
+            const pos = [];
+            for (let i = 0; i < 4; i++) { pos.push([42 + i * 57, 24]); pos.push([42 + i * 57, N - 24]); }
+            for (let i = 0; i < 2; i++) { pos.push([24, 100 + i * 56]); pos.push([N - 24, 100 + i * 56]); }
+            pos.forEach(([x, y], i) => {
+                g.strokeStyle = 'rgba(255,240,205,0.55)'; g.lineWidth = 3; g.save(); g.translate(1.5, 1.5); draw(x, y, i % 4); g.restore();
+                g.strokeStyle = '#7a5a36'; g.lineWidth = 3; draw(x, y, i % 4);
+            });
+        };
+        const make = (tier, glowOnly) => {
+            const c = document.createElement('canvas'); c.width = c.height = N; const g = c.getContext('2d');
+            if (glowOnly) { g.fillStyle = '#000'; g.fillRect(0, 0, N, N); }
+            else {
+                g.fillStyle = '#d8b67e'; g.fillRect(0, 0, N, N);                       // אבן חול
+                for (let i = 0; i < 14; i++) {                                         // כתמים שטוחים בגוון אחר
+                    g.fillStyle = i % 2 ? 'rgba(170,128,80,0.22)' : 'rgba(255,235,190,0.25)';
+                    g.beginPath(); g.ellipse(rnd() * N, rnd() * N, 14 + rnd() * 30, 8 + rnd() * 18, rnd() * 3, 0, 6.283); g.fill();
+                }
+                // מסגרת חצובה: קו כהה למטה-ימין, קו בהיר למעלה-שמאל
+                g.lineWidth = 5; g.strokeStyle = '#8c6a40'; g.strokeRect(50, 50, N - 100, N - 100);
+                g.lineWidth = 3; g.strokeStyle = '#f6dfae';
+                g.beginPath(); g.moveTo(47, N - 47); g.lineTo(47, 47); g.lineTo(N - 47, 47); g.stroke();
+                glyphs(g);
+                g.lineWidth = 10; g.strokeStyle = '#4a321b'; g.strokeRect(0, 0, N, N);   // קו מתאר בקצה הקובייה
+            }
+            if (tier > 0) cracks.forEach(pts => {
+                g.lineJoin = 'round'; g.lineCap = 'round';
+                g.beginPath(); pts.forEach(([x, y], k) => k ? g.lineTo(x, y) : g.moveTo(x, y));
+                if (!glowOnly) { g.strokeStyle = '#3a2412'; g.lineWidth = 9; g.stroke(); }
+                g.strokeStyle = glowOnly ? '#fff' : crackCols[tier]; g.lineWidth = 4; g.stroke();
+            });
+            const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; t.anisotropy = 2; return t;
+        };
+        toonStoneTex = { faces: [0, 1, 2, 3].map(t => make(t, false)), glow: make(1, true) };
+        return toonStoneTex;
+    }
+    let _rockOutlineMat = null;
+    function addRockOutline(rock) {   // קו מתאר חום-כהה סביב הקובייה (עותק מנופח שמצויר רק מאחור)
+        if (!_rockOutlineMat) {
+            _rockOutlineMat = new THREE.MeshBasicMaterial({ color: new THREE.Color(0x2e1d0e).convertSRGBToLinear(), side: THREE.BackSide });
+            _rockOutlineMat.onBeforeCompile = sh => { sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n transformed += normalize(normal) * 0.045;'); };
+        }
+        const ol = new THREE.Mesh(rock.geometry, _rockOutlineMat);
+        ol.castShadow = ol.receiveShadow = false;
+        rock.add(ol);
+    }
     function getStoneTierIndex(hp) {
         for (let i = 0; i < ROCK_TIERS.length; i++) if (hp <= ROCK_TIERS[i].max) return i;
         return ROCK_TIERS.length - 1;
@@ -4761,7 +5057,11 @@ window.addEventListener('DOMContentLoaded', () => {
         const tier = getRockTier(hp);
         const geo = stoneBlockShapes ? stoneBlockShapes[Math.floor(Math.random() * stoneBlockShapes.length)].clone().scale(size * 0.8, size * 0.8, size * 0.8)
             : createStoneBlockGeometry(size);
-        const mat = new THREE.MeshStandardMaterial({
+        const mat = CLASSIC_TOON_ON ? new THREE.MeshToonMaterial({   // קרטון: 2 גווני הצללה (אור/צל), סדקים זוהרים
+            color: 0xc9b79f, map: getToonStoneTextures().faces[getStoneTierIndex(hp)], gradientMap: toonGradient2(),
+            emissiveMap: getStoneCrackGlow(hp) ? getToonStoneTextures().glow : null,
+            emissive: getStoneCrackGlow(hp) || 0x3a2614, emissiveIntensity: getStoneCrackGlow(hp) ? 1.6 : 0.35
+        }) : new THREE.MeshStandardMaterial({
             color: 0xa89c8c,   // מכהה את הטפט (בתאורת המדבר הוא יצא כמעט לבן)
             map: getStoneBlockTextures().faces[getStoneTierIndex(hp)],
             // קוביות חזקות: סדקים זוהרים (אדום / זהב) כמו בתמונה
@@ -4835,6 +5135,7 @@ window.addEventListener('DOMContentLoaded', () => {
 
         rock.userData.contactShadow = createRockContactShadow(size);
 
+        if (CLASSIC_TOON_ON) addRockOutline(rock);
         scene.add(rock);
         rocks.push(rock);
     }
@@ -5067,7 +5368,186 @@ window.addEventListener('DOMContentLoaded', () => {
         }
     }
 
+    // ==========================================
+    // חול מהגלגלים בזמן נסיעה (נראה אמיתי):
+    // 1) ענני אבק נמוכים ועכורים שמתגלגלים מאחורי הגלגלים, כל ענן מסובב אחרת ובגוון קצת אחר,
+    //    מואר מלמעלה וכהה למטה, בצבע של הקרקע במפה.
+    // 2) גרגירי חול וגושים קטנים שנזרקים מהצמיג באוויר ונופלים בחזרה (כוח משיכה).
+    // שני ציורים בלבד (Points) עם מאגר קבוע של חלקיקים - כמעט בחינם גם בטלפון חלש.
+    // ==========================================
+    const DUST_N = 72, GRAIN_N = 220, MOTE_N = 26;
+    const dust = { color: { value: new THREE.Color(0xb89565) }, last: 0, acc: 0, gacc: 0, cloud: null, grain: null };
+    function setDustColorFromImage(img) {
+        try { dust.color.value.copy(avgImageColor(img, 0.75, 1.0, 0.78)); } catch (e) { }
+    }
+    function makeParticlePool(n, extra) {
+        const P = { n, next: 0, pos: new Float32Array(n * 3), vel: new Float32Array(n * 3), size: new Float32Array(n), alpha: new Float32Array(n),
+            rot: new Float32Array(n), tint: new Float32Array(n), life: new Float32Array(n), max: new Float32Array(n), s0: new Float32Array(n), spin: new Float32Array(n) };
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.BufferAttribute(P.pos, 3).setUsage(THREE.DynamicDrawUsage));
+        ['size', 'alpha', 'rot', 'tint'].forEach(k => geo.setAttribute('a' + k, new THREE.BufferAttribute(P[k], 1).setUsage(THREE.DynamicDrawUsage)));
+        P.geo = geo;
+        return P;
+    }
+    function dustTexture() {   // ענן 'עכור' עם מרקם (רעש בכמה שכבות), לא עיגול חלק
+        const N = 96, c = document.createElement('canvas'); c.width = c.height = N;
+        const g = c.getContext('2d'), id = g.createImageData(N, N), d = id.data;
+        const rnd = (x, y) => { const v = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return v - Math.floor(v); };
+        const noise = (x, y) => { const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi, u = xf * xf * (3 - 2 * xf), w = yf * yf * (3 - 2 * yf);
+            return (rnd(xi, yi) * (1 - u) + rnd(xi + 1, yi) * u) * (1 - w) + (rnd(xi, yi + 1) * (1 - u) + rnd(xi + 1, yi + 1) * u) * w; };
+        for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+            const nx = x / N, ny = y / N;
+            let f = 0, amp = 0.5, fr = 4;
+            for (let o = 0; o < 4; o++) { f += noise(nx * fr, ny * fr) * amp; amp *= 0.5; fr *= 2; }
+            const r = Math.hypot(nx - 0.5, ny - 0.5) * 2;
+            const fall = Math.max(0, 1 - r * r * (1.1 - 0.5 * f));
+            const a = Math.max(0, Math.min(1, fall * (f * 2.0 - 0.32)));   // יותר ניגודיות: גושים 'פפי' ברורים
+            const i = (y * N + x) * 4;
+            d[i] = d[i + 1] = d[i + 2] = Math.round(150 + 105 * f);   // בהירות פנימית: כתמים בהירים וכהים בתוך הענן
+            d[i + 3] = Math.round(a * 255);
+        }
+        g.putImageData(id, 0, 0);
+        return new THREE.CanvasTexture(c);
+    }
+    function particleMaterial(tex, grain, mote, toon) {
+        return new THREE.ShaderMaterial({
+            uniforms: { map: { value: tex }, color: dust.color, scale: { value: 1 } },
+            vertexShader: `attribute float asize; attribute float aalpha; attribute float arot; attribute float atint;
+                varying float vA; varying float vR; varying float vT; uniform float scale;
+                void main() { vA = aalpha; vR = arot; vT = atint; vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * mv;
+                gl_PointSize = max(1.5, asize * scale / -mv.z); }`,
+            fragmentShader: `uniform sampler2D map; uniform vec3 color; varying float vA; varying float vR; varying float vT;
+                void main() {
+                    vec2 p = gl_PointCoord - 0.5;
+                    ${mote ? 'float a = smoothstep(0.5, 0.05, length(p)) * vA; vec3 c = mix(color, vec3(1.0, 0.86, 0.6), 0.6) * 1.35 * vT;   // חלקיק אבק מרחף שתופס אור' : grain ? 'float a = smoothstep(0.5, 0.3, length(p)) * vA; vec3 c = color * vT * vec3(0.22, 0.17, 0.12);   // גרגיר כהה וחום-חם בכל מפה' : `
+                    float cs = cos(vR), sn = sin(vR);
+                    vec2 q = vec2(cs * p.x - sn * p.y, sn * p.x + cs * p.y) + 0.5;
+                    vec4 t = texture2D(map, q);
+                    float a = t.a * vA;
+                    ${toon ? 'vec3 tc = mix(color, vec3(1.0, 0.97, 0.9), 0.42) * t.r; if (a < 0.05) discard; gl_FragColor = vec4(tc, a);\n                    #include <encodings_fragment>\n                    return;' : ''}
+                    vec3 dc = mix(color, vec3(dot(color, vec3(0.3, 0.55, 0.15))), 0.3) * 1.18;   // אבק באוויר בהיר ופחות רווי מהקרקע
+                    vec3 c = dc * vT * t.r * mix(0.7, 1.12, 1.0 - gl_PointCoord.y);   // מואר מלמעלה, כהה למטה`}
+                    if (a < 0.008) discard;
+                    gl_FragColor = vec4(c, a);
+                    #include <encodings_fragment>
+                }`,
+            transparent: true, depthWrite: false
+        });
+    }
+    function toonPuffTexture() {   // ענן אבק מצויר: כמה עיגולים עם קו מתאר חום, צל בצד התחתון והבהק למעלה
+        const N = 128, c = document.createElement('canvas'); c.width = c.height = N;
+        const g = c.getContext('2d');
+        const blobs = [[0.5, 0.56, 0.27], [0.32, 0.6, 0.19], [0.68, 0.6, 0.2], [0.44, 0.38, 0.2], [0.62, 0.42, 0.16]];
+        const pass = (col, dr, ox, oy, k) => { g.fillStyle = col; blobs.forEach(([x, y, r]) => { g.beginPath(); g.arc((x + ox * r) * N, (y + oy * r) * N, (r * k + dr) * N, 0, 6.283); g.fill(); }); };
+        pass('rgb(95,95,95)', 0.028, 0, 0, 1);      // קו מתאר
+        pass('rgb(190,190,190)', 0, 0, 0, 1);       // צל
+        pass('rgb(255,255,255)', 0, -0.13, -0.17, 0.86);   // אור (מוזז למעלה-שמאלה)
+        const t = new THREE.CanvasTexture(c); return t;
+    }
+    function initDriveDust() {
+        dust.cloud = makeParticlePool(DUST_N); dust.grain = makeParticlePool(GRAIN_N);
+        [[dust.cloud, false], [dust.grain, true]].forEach(([P, gr]) => {
+            P.pts = new THREE.Points(P.geo, particleMaterial(gr ? null : (CLASSIC_TOON ? toonPuffTexture() : dustTexture()), gr, false, !gr && CLASSIC_TOON));
+            P.pts.frustumCulled = false; P.pts.renderOrder = gr ? 6 : 5; P.pts.userData.keep = true;
+            scene.add(P.pts);
+        });
+        // אבק מרחף באוויר (קטן, איטי, מנצנץ באור) - עובר גם מעל התותח וגם מעל הרקע ומחבר ביניהם
+        const M = dust.mote = makeParticlePool(MOTE_N);
+        M.pts = new THREE.Points(M.geo, particleMaterial(null, false, true));
+        M.pts.frustumCulled = false; M.pts.renderOrder = 7; M.pts.userData.keep = true;
+        for (let i = 0; i < MOTE_N; i++) {
+            M.pos[i * 3] = (Math.random() - 0.5) * 13; M.pos[i * 3 + 1] = 0.3 + Math.random() * 3.6; M.pos[i * 3 + 2] = -3 + Math.random() * 7;
+            M.vel[i * 3] = 0.05 + Math.random() * 0.12; M.vel[i * 3 + 1] = Math.random() * 6.283; M.vel[i * 3 + 2] = 0.4 + Math.random() * 0.9;
+            M.s0[i] = 0.045 + Math.random() * 0.05; M.tint[i] = 0.8 + Math.random() * 0.4; M.size[i] = M.s0[i];
+        }
+        scene.add(M.pts);
+    }
+    function emit(P, x, y, z, vx, vy, vz, life, s0, spin) {
+        const i = P.next; P.next = (P.next + 1) % P.n;
+        P.pos[i * 3] = x; P.pos[i * 3 + 1] = y; P.pos[i * 3 + 2] = z;
+        P.vel[i * 3] = vx; P.vel[i * 3 + 1] = vy; P.vel[i * 3 + 2] = vz;
+        P.max[i] = P.life[i] = life; P.s0[i] = s0; P.rot[i] = Math.random() * 6.283; P.spin[i] = spin;
+        P.tint[i] = 0.82 + Math.random() * 0.26;
+    }
+    function updateDriveDust(travel) {
+        if (!dust.cloud) initDriveDust();
+        const now = performance.now(), dt = Math.min(0.05, dust.last ? (now - dust.last) / 1000 : 0.016); dust.last = now;
+        if (dt <= 0) return;
+        const scl = renderer.domElement.height / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2));
+        dust.cloud.pts.material.uniforms.scale.value = dust.grain.pts.material.uniforms.scale.value = dust.mote.pts.material.uniforms.scale.value = scl;
+        const speed = Math.abs(travel) / dt, dir = Math.sign(travel), sc = CANNON_SCALE, cx = cannonGroup.position.x;
+        if (activeCannon !== 'hover' && speed > 0.8) {
+            const k = Math.min(1.6, speed / 6);
+            dust.acc += dt * (CLASSIC_TOON ? Math.min(16, speed * 2.6) : Math.min(22, speed * 3.5));
+            while (dust.acc >= 1) {   // ענן: נמוך, נזרק אחורה ומתפשט לצדדים, עולה לאט
+                dust.acc -= 1;
+                const wx = (Math.random() < 0.5 ? -1 : 1) * 1.74 * sc, wz = (Math.random() < 0.5 ? -1 : 1) * 0.72 * sc;
+                emit(dust.cloud, cx + wx - dir * 0.4 * sc + (Math.random() - 0.5) * 0.25, 0.05 + Math.random() * 0.1, wz + (Math.random() - 0.5) * 0.4,
+                     -dir * (0.4 + Math.random() * 1.0) * k, 0.12 + Math.random() * 0.25, (Math.random() - 0.5) * 0.6,
+                     0.7 + Math.random() * 0.5, 0.35 + Math.random() * 0.25, (Math.random() - 0.5) * 1.6);
+            }
+            dust.gacc += dt * (CLASSIC_TOON ? Math.min(60, speed * 10) : Math.min(220, speed * 40));
+            while (dust.gacc >= 1) {   // גרגירים: נזרקים מהחלק האחורי של הצמיג באוויר ונופלים
+                dust.gacc -= 1;
+                const wx = (Math.random() < 0.5 ? -1 : 1) * 1.74 * sc, wz = (Math.random() < 0.5 ? -1 : 1) * 0.72 * sc;
+                emit(dust.grain, cx + wx - dir * (0.1 + Math.random() * 0.45) * sc, 0.04 + Math.random() * 0.3, wz + (Math.random() - 0.5) * 0.7,
+                     -dir * (0.5 + Math.random() * 2.0) * k + (Math.random() - 0.5) * 0.8, 0.6 + Math.random() * 1.7, Math.sign(wz) * (0.2 + Math.random() * 1.6),
+                     0.45 + Math.random() * 0.4, Math.random() < 0.15 ? 0.11 + Math.random() * 0.05 : 0.05 + Math.random() * 0.045, 0);   // גרגירים כהים קטנים ומעט גושים
+                dust.grain.tint[(dust.grain.next + dust.grain.n - 1) % dust.grain.n] = 0.65 + Math.random() * 0.55;
+            }
+        }
+        // ענן
+        const C = dust.cloud; let any = false;
+        const drag = Math.exp(-2.4 * dt);
+        for (let i = 0; i < C.n; i++) {
+            if (C.life[i] <= 0) { C.alpha[i] = 0; continue; }
+            any = true; C.life[i] -= dt;
+            const t = 1 - Math.max(0, C.life[i]) / C.max[i];
+            C.vel[i * 3] *= drag; C.vel[i * 3 + 1] = C.vel[i * 3 + 1] * drag + 0.15 * dt; C.vel[i * 3 + 2] *= drag;
+            C.pos[i * 3] += C.vel[i * 3] * dt; C.pos[i * 3 + 1] += C.vel[i * 3 + 1] * dt; C.pos[i * 3 + 2] += C.vel[i * 3 + 2] * dt;
+            C.rot[i] += C.spin[i] * dt * (1 - t);
+            if (CLASSIC_TOON) {   // ענן מצויר: גדל מהר, מחזיק, ובסוף מתכווץ ונעלם (כמו בסרט מצויר)
+                C.rot[i] = C.spin[i] * 0.2;
+                C.size[i] = (C.s0[i] + 0.95 * Math.sin(Math.min(1, t * 2.2) * 1.571)) * (t > 0.6 ? 1 - (t - 0.6) / 0.4 * 0.75 : 1) * sc;
+                C.alpha[i] = t > 0.8 ? (1 - t) / 0.2 : 1;
+                continue;
+            }
+            C.size[i] = (C.s0[i] + Math.sqrt(t) * 1.2) * sc;
+            C.alpha[i] = 0.38 * Math.min(1, t * 7) * Math.pow(1 - t, 1.6);
+        }
+        C.pts.visible = any;
+        // גרגירים
+        const G = dust.grain; any = false;
+        for (let i = 0; i < G.n; i++) {
+            if (G.life[i] <= 0) { G.alpha[i] = 0; continue; }
+            G.life[i] -= dt;
+            G.vel[i * 3 + 1] -= 7.5 * dt;   // כוח משיכה
+            G.pos[i * 3] += G.vel[i * 3] * dt; G.pos[i * 3 + 1] += G.vel[i * 3 + 1] * dt; G.pos[i * 3 + 2] += G.vel[i * 3 + 2] * dt;
+            if (G.pos[i * 3 + 1] < 0.02) { G.life[i] = 0; G.alpha[i] = 0; continue; }   // נחת על הקרקע
+            any = true;
+            G.size[i] = G.s0[i] * sc;
+            G.alpha[i] = 0.95 * Math.min(1, G.life[i] / G.max[i] * 3);
+        }
+        G.pts.visible = any;
+        // אבק מרחף: נסחף לאט ברוח, עולה ויורד, ומנצנץ כשהוא עובר באור
+        const M = dust.mote, tt = now / 1000, camX = camera.position.x;
+        for (let i = 0; i < M.n; i++) {
+            M.pos[i * 3] += M.vel[i * 3] * dt;
+            M.pos[i * 3 + 1] += Math.sin(tt * 0.5 + M.vel[i * 3 + 1]) * 0.08 * dt;
+            if (M.pos[i * 3] > camX + 6.5) M.pos[i * 3] -= 13;
+            if (M.pos[i * 3] < camX - 6.5) M.pos[i * 3] += 13;
+            const tw = 0.5 + 0.5 * Math.sin(tt * M.vel[i * 3 + 2] * 2.2 + M.vel[i * 3 + 1] * 3.0);
+            M.alpha[i] = 0.16 + 0.42 * tw * tw;
+            M.size[i] = M.s0[i] * sc;
+        }
+        [C, G, M].forEach(P => { const a = P.geo.attributes; a.position.needsUpdate = a.asize.needsUpdate = a.aalpha.needsUpdate = a.arot.needsUpdate = a.atint.needsUpdate = true; });
+    }
+
     function spawnDustBurst(x, y, z) {
+        if (CLASSIC_TOON_ON && dust.cloud) {   // קרטון: ענני אבק מצוירים קטנים במקום כדורים שקופים
+            for (let i = 0; i < 4; i++) emit(dust.cloud, x + (Math.random() - 0.5) * 0.6, Math.max(0.15, y - 0.2), z + 0.2, (Math.random() - 0.5) * 1.6, 0.3 + Math.random() * 0.5, 0.2, 0.5 + Math.random() * 0.25, 0.3 + Math.random() * 0.2, 0);
+            return;
+        }
         const count = 5;
         for (let i = 0; i < count; i++) {
             const dust = new THREE.Mesh(
@@ -5104,7 +5584,10 @@ window.addEventListener('DOMContentLoaded', () => {
             const data = fx.userData;
             data.life -= 1;
 
-            if (data.type === 'flash') {
+            if (data.type === 'star') {   // כוכב הפיצוץ המצויר: קופץ לגודל מלא ונעלם
+                const p = 1 - data.life / data.maxLife, sc = data.s * Math.min(1, p * 4) * (1 - p * 0.25);
+                fx.scale.set(sc, sc, 1); fx.material.opacity = p < 0.6 ? 1 : (1 - p) / 0.4;
+            } else if (data.type === 'flash') {
                 const progress = 1 - data.life / data.maxLife;
                 const scale = 1 + progress * 1.4;
                 fx.scale.set(0.75 * scale, 1.8 * scale, 0.75 * scale);
@@ -5118,12 +5601,14 @@ window.addEventListener('DOMContentLoaded', () => {
                     fx.rotation.x += data.spin;
                     fx.rotation.y += data.spin * 0.7;
                 }
-                fx.material.opacity = Math.max(0, data.life / 24);
+                if (data.type === 'chunk') { if (fx.position.y < 0.15) { fx.position.y = 0.15; data.vy = Math.abs(data.vy) * 0.35; data.vx *= 0.6; } const k = Math.min(1, data.life / 8); fx.scale.multiplyScalar(k < 1 ? 0.85 : 1); }
+                else fx.material.opacity = Math.max(0, data.life / 24);
                 if (data.type === 'dust') fx.scale.multiplyScalar(1.015);
             }
 
             if (data.life <= 0) {
                 scene.remove(fx);
+                if (fx.material && fx.material.map && data.type === 'star') fx.material.map = null;
                 if (fx.geometry) fx.geometry.dispose();
                 if (fx.material) fx.material.dispose();
                 effects.splice(i, 1);
@@ -5147,8 +5632,41 @@ window.addEventListener('DOMContentLoaded', () => {
         rock.userData.texture.needsUpdate = true;
     }
 
+    // פיצוץ מצויר: כוכב הבזק, ענני אבק עגולים וחתיכות אבן עם קו מתאר שעפות ונופלות
+    let _toonStarTex = null;
+    function toonStarTexture() {
+        if (_toonStarTex) return _toonStarTex;
+        const N = 128, c = document.createElement('canvas'); c.width = c.height = N; const g = c.getContext('2d');
+        const star = (r1, r2, n) => { g.beginPath(); for (let i = 0; i <= n * 2; i++) { const a = i / (n * 2) * 6.283 - 1.571, r = i % 2 ? r2 : r1; g.lineTo(64 + Math.cos(a) * r, 64 + Math.sin(a) * r); } g.closePath(); };
+        star(60, 30, 8); g.fillStyle = '#4a2a10'; g.fill();
+        star(54, 26, 8); g.fillStyle = '#ffb22e'; g.fill();
+        star(38, 18, 8); g.fillStyle = '#fff3b0'; g.fill();
+        _toonStarTex = new THREE.CanvasTexture(c); _toonStarTex.encoding = THREE.sRGBEncoding;
+        return _toonStarTex;
+    }
+    function spawnToonExplosion(x, y, z, size, tierIdx) {
+        const star = new THREE.Sprite(new THREE.SpriteMaterial({ map: toonStarTexture(), transparent: true, depthTest: false, toneMapped: false }));
+        star.position.set(x, y, z + 0.5); star.renderOrder = 22; star.material.rotation = Math.random() * 1.5;
+        star.userData = { type: 'star', life: 12, maxLife: 12, s: size * 2.6 };
+        scene.add(star); effects.push(star);
+        if (dust.cloud) for (let i = 0; i < 9; i++) {
+            const a = i / 9 * 6.283 + Math.random() * 0.4, sp = 1.2 + Math.random() * 1.6;
+            emit(dust.cloud, x + Math.cos(a) * size * 0.3, y + Math.sin(a) * size * 0.3, z + 0.3, Math.cos(a) * sp, Math.sin(a) * sp + 0.6, 0.3, 0.55 + Math.random() * 0.3, size * (0.45 + Math.random() * 0.3), 0);
+        }
+        const cols = [0xd8b67e, 0xc9a06a, 0xb8905c];
+        for (let i = 0; i < 7; i++) {
+            const k = size * (0.16 + Math.random() * 0.14);
+            const ch = new THREE.Mesh(new THREE.DodecahedronGeometry(k, 0), new THREE.MeshToonMaterial({ color: new THREE.Color(cols[i % 3]).convertSRGBToLinear(), gradientMap: toonGradient2() }));
+            ch.scale.set(0.8 + Math.random() * 0.5, 0.7 + Math.random() * 0.4, 0.8 + Math.random() * 0.5);
+            ch.add(new THREE.Mesh(ch.geometry, _rockOutlineMat || (addRockOutline(new THREE.Mesh(new THREE.BoxGeometry())), _rockOutlineMat)));
+            ch.position.set(x + (Math.random() - 0.5) * size * 0.6, y + (Math.random() - 0.5) * size * 0.6, z + 0.2);
+            ch.userData = { type: 'chunk', life: 30 + Math.random() * 10, vx: (Math.random() - 0.5) * 0.22, vy: 0.06 + Math.random() * 0.12, vz: Math.random() * 0.06, spin: (Math.random() - 0.5) * 0.4 };
+            scene.add(ch); effects.push(ch);
+        }
+    }
     function removeRock(rock, index) {
         if (rock.userData.isBoss) onBossDefeated(rock);
+        else if (CLASSIC_TOON_ON) spawnToonExplosion(rock.position.x, rock.position.y, rock.position.z, rock.userData.size || 1, getStoneTierIndex(rock.userData.maxHp || 1));
         else spawnImpactBurst(rock.position.x, rock.position.y, rock.position.z, 0xfde68a);
         if (rock.position.y < 2.2) {
             spawnDustBurst(rock.position.x, rock.position.y, rock.position.z);
@@ -6932,6 +7450,8 @@ window.addEventListener('DOMContentLoaded', () => {
             if (idleRedrawLeft > 0 && !window.__dbgNoRender) {
                 idleRedrawLeft--;
                 renderer.shadowMap.needsUpdate = true;
+                if (CLASSIC_TOON) updatePaintUniforms();
+                updateContactShadows();
                 renderer.render(scene, camera);
             }
             resLast = 0;
@@ -7001,6 +7521,7 @@ window.addEventListener('DOMContentLoaded', () => {
         });
 
         cannonGroup.userData.previousWheelX = currentCannonX;
+        updateDriveDust(wheelTravel);
 
         // ======================================
         // ירי
@@ -7318,6 +7839,8 @@ window.addEventListener('DOMContentLoaded', () => {
         camera.lookAt(lookX, lookY, lookZ);
         if (mapUsesWallpaper) { camera.updateMatrixWorld(); panWallpaper(); }
 
+        if (CLASSIC_TOON) updatePaintUniforms();
+        updateContactShadows();
         renderer.render(scene, camera);
     }
 
