@@ -194,7 +194,7 @@ window.addEventListener('DOMContentLoaded', () => {
 
     // מפה אחת בלבד: המדבר (תמונת רקע + צללים על החול).
     const MAPS = {
-        sand: { name: 'DESERT', label: 'Golden sands', price: 0 },   // לשנות price כדי להפוך את המפה לנעולה/בתשלום
+        sand: { name: 'VOLCANO', label: 'Fire mountain', price: 0 },   // (המזהה נשאר 'sand' כדי שהשמירות של השחקנים לא יישברו)   // לשנות price כדי להפוך את המפה לנעולה/בתשלום
         jungle: { name: 'JUNGLE', label: 'Lost temple', price: 300 }
     };
 
@@ -269,12 +269,13 @@ window.addEventListener('DOMContentLoaded', () => {
     // רקע טפט: מפה שהיא תמונה אחת במקום עולם תלת-ממדי (הרבה יותר קל לטלפונים חלשים).
     // להוסיף טפט למפה: לשים את התמונה בתיקיית המשחק ולרשום את שמה כאן.
     // ==========================================
-    const MAP_WALLPAPERS = { sand: 'bg_pyramids.jpg?v=3', jungle: 'bg_jungle.jpg?v=2' };
+    const MAP_WALLPAPERS = { sand: 'bg_volcano.jpg?v=1', jungle: 'bg_jungle.jpg?v=2' };
     // תאורה לכל מפת טפט, כדי שהתותח ייראה שייך לתמונה
     const WALLPAPER_LIGHTS = {
-        sand:   { bg: 0xc98a4a, tint: [0xa088c8, 0xe0a860, 0xff9a48], sun: [0xffb470, 1.65], hemi: [0xffc590, 0x9a6f3c, 0.42],
-                  rim: [0xff9440, 1.45], fill: [0xa98ac0, 0.24], key: [0xffc27a, 0.26], krim: [0xff9a45, 0.55],
-                  sunPos: [-8, 18, 12], shadow: 0.42 },
+        // הר געש: האור מגיע מהלוע הזוהר מאחור (במרכז), אור קצה כתום חזק, צללים סגולים קרירים
+        sand:   { bg: 0x3a2436, tint: [0x8a6aa8, 0x4a3442, 0xff7a30], sun: [0xff9a50, 1.05], hemi: [0xb48aa8, 0x3c2c3a, 0.5],
+                  rim: [0xff7a30, 1.6], fill: [0x8a74c8, 0.32], key: [0xffb27a, 0.24], krim: [0xff8a40, 0.75],
+                  sunPos: [0, 24, -26], shadow: 0.5 },
         // ג'ונגל: שמש זהובה משמאל למעלה, החזר אור ירקרק-חום מהאדמה והעלים, אור אחורי זהוב רך
         // השמש שבתמונה נמצאת מאחור (מעל המקדש), לכן הצל נופל קדימה, לכיוון המצלמה, כמו בתמונת ההמחשה.
         // הצד הקדמי של התותח מקבל אור מילוי חם כדי שלא ייראה כהה.
@@ -353,7 +354,7 @@ window.addEventListener('DOMContentLoaded', () => {
             setDustColorFromImage(tex.image);
             setGradeFromImage(tex.image);
             if (CLASSIC_TOON_ON && mapShadowGround) {   // צל בצבע חום-חם של הצללים בציור (לא שחור), כמו בטפט המצויר
-                mapShadowGround.material.color.copy(avgImageColor(tex.image, 0.7, 1.0, 0.42)).multiplyScalar(0.55);
+                mapShadowGround.material.color.copy(avgImageColor(tex.image, 0.7, 1.0, 0.42)).multiplyScalar(mapId === 'sand' ? 0.06 : 0.55);   // בקרקע כהה (הר געש) הצל חייב להיות כהה מאוד
             }
             const bg = new THREE.Mesh(wallpaperGeo, wallpaperMat);
             bg.frustumCulled = false;
@@ -394,7 +395,7 @@ window.addEventListener('DOMContentLoaded', () => {
     // נעשה פעם אחת כשהמפה נטענת (קנבס קטן + PMREM), בלי שום עלות בזמן המשחק.
     // המדבר שומר על השתקפות השקיעה שצוירה ביד (MAP_PAINTED_ENV).
     // ==========================================
-    const MAP_PAINTED_ENV = { sand: true };
+    const MAP_PAINTED_ENV = {};
     let mapEnvTex = null;
     function wallpaperEnvFromImage(img) {
         const c = document.createElement('canvas'); c.width = 256; c.height = 128;
@@ -3829,6 +3830,42 @@ window.addEventListener('DOMContentLoaded', () => {
         blueTrail: new THREE.MeshBasicMaterial({ color: 0x39aaff, opacity: 0.48, side: THREE.DoubleSide, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false })
     };
 
+    // קרטון: קליע מצויר (ראש כתום-צהוב עם קו מתאר חום, הבהק לבן וזנב מהירות מתחדד) - Sprite אחד משותף
+    let _toonBulletMat = null;
+    function toonBulletMaterial() {
+        if (_toonBulletMat) return _toonBulletMat;
+        const W = 64, H = 192, c = document.createElement('canvas'); c.width = W; c.height = H; const g = c.getContext('2d');
+        // זנב: להבה מתחדדת בשני גוונים עם קו מתאר
+        const tail = (w, col) => { g.beginPath(); g.moveTo(32 - w, 52); g.quadraticCurveTo(32 - w * 0.7, 120, 32, 188); g.quadraticCurveTo(32 + w * 0.7, 120, 32 + w, 52); g.closePath(); g.fillStyle = col; g.fill(); };
+        tail(19, '#5a2a08'); tail(15, '#ff8a1c'); tail(8, '#ffd84a');
+        // ראש הקליע
+        const head = (r, col) => { g.beginPath(); g.ellipse(32, 44, r, r * 1.35, 0, 0, 6.283); g.fillStyle = col; g.fill(); };
+        head(25, '#5a2a08'); head(21, '#ffa21c'); head(14, '#ffe26a');
+        g.fillStyle = 'rgba(255,255,255,0.95)'; g.beginPath(); g.ellipse(24, 32, 5, 9, -0.3, 0, 6.283); g.fill();
+        const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding;
+        _toonBulletMat = new THREE.SpriteMaterial({ map: t, transparent: true, depthWrite: false, toneMapped: false });
+        return _toonBulletMat;
+    }
+    // קרטון: חומרי Sprite מצוירים לנשקים המיוחדים (לייזר, ברק). כל אחד נוצר פעם אחת ומשותף לכל היריות.
+    const _toonWpn = {};
+    function toonWeaponMat(kind) {
+        if (_toonWpn[kind]) return _toonWpn[kind];
+        const c = document.createElement('canvas'), g = c.getContext('2d');
+        if (kind === 'laser') {   // קרן לייזר מצוירת: קפסולה אדומה עם קו מתאר כהה וליבה בהירה
+            c.width = 48; c.height = 192;
+            const cap = (w, col) => { g.fillStyle = col; g.beginPath(); g.moveTo(24 - w, 24); g.arc(24, 24, w, Math.PI, 0); g.lineTo(24 + w, 168); g.arc(24, 168, w, 0, Math.PI); g.closePath(); g.fill(); };
+            cap(21, '#4a0610'); cap(16, '#ff2a3c'); cap(8, '#ffd0d6');
+        } else {   // כדור ברק מצויר: כדור תכלת עם קו מתאר כחול כהה, הבהק לבן וברק צהוב קטן
+            c.width = c.height = 128;
+            const circ = (r, col) => { g.fillStyle = col; g.beginPath(); g.arc(64, 64, r, 0, 6.283); g.fill(); };
+            circ(46, '#0c2a6a'); circ(39, '#2fa8ff'); circ(26, '#9fe2ff');
+            g.fillStyle = '#fff'; g.beginPath(); g.ellipse(50, 47, 9, 6, -0.6, 0, 6.283); g.fill();
+            const bolt = (col, w) => { g.strokeStyle = col; g.lineWidth = w; g.lineJoin = 'round'; g.beginPath(); g.moveTo(70, 34); g.lineTo(56, 64); g.lineTo(72, 64); g.lineTo(58, 94); g.stroke(); };
+            bolt('#0c2a6a', 10); bolt('#ffe84a', 5);
+        }
+        const t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding;
+        return (_toonWpn[kind] = new THREE.SpriteMaterial({ map: t, transparent: true, depthWrite: false, depthTest: false, toneMapped: false }));
+    }
     function spawnBullet(x, y, z, weapon, streamIdx) {
         const bullet = new THREE.Group();
         const blue = weapon === 'lightning';
@@ -3849,6 +3886,12 @@ window.addEventListener('DOMContentLoaded', () => {
         trail.position.y = -0.45;
 
         bullet.add(halo, shell, core, trail);
+        if (CLASSIC_TOON_ON && !blue) {   // קרטון: מסתירים את הקליע הזוהר ומציגים את המצויר
+            halo.visible = shell.visible = core.visible = trail.visible = false;
+            const sp = new THREE.Sprite(toonBulletMaterial());
+            sp.center.set(0.5, 0.77); sp.scale.set(0.5, 1.5, 1); sp.renderOrder = 18;
+            bullet.add(sp);
+        }
         bullet.position.set(x, y, z);
         bullet.userData = { core, trail, weapon: weapon || null, stream: streamIdx || 0, dmgMult: weapon ? 1 : starDmgMult('standard') };
         // ברק: הקליע נשאר בלתי נראה לצורך חישוב הפגיעה; כדור הפלזמה מצויר בנפרד (updatePlasmaOrbs).
@@ -3917,6 +3960,7 @@ window.addEventListener('DOMContentLoaded', () => {
         gr.addColorStop(0, 'rgba(120,215,255,0.55)'); gr.addColorStop(0.75, 'rgba(70,170,255,0.55)'); gr.addColorStop(1, 'rgba(160,230,255,0.95)');
         g.fillStyle = gr; g.beginPath(); g.arc(64, 64, 56, 0, Math.PI * 2); g.fill();
         g.lineWidth = 5; g.strokeStyle = 'rgba(225,248,255,0.95)'; g.beginPath(); g.arc(64, 64, 54, 0, Math.PI * 2); g.stroke();
+        if (CLASSIC_TOON_ON) { g.lineWidth = 7; g.strokeStyle = '#10386e'; g.beginPath(); g.arc(64, 64, 59, 0, Math.PI * 2); g.stroke(); }   // קרטון: קו מתאר כחול כהה
         g.fillStyle = 'rgba(255,255,255,0.95)'; g.beginPath(); g.ellipse(46, 44, 13, 8, -0.7, 0, Math.PI * 2); g.fill();
         g.fillStyle = 'rgba(255,255,255,0.6)'; g.beginPath(); g.arc(82, 86, 5, 0, Math.PI * 2); g.fill();
         const bubble = new THREE.CanvasTexture(c); bubble.encoding = THREE.sRGBEncoding;
@@ -4319,9 +4363,13 @@ window.addEventListener('DOMContentLoaded', () => {
             m.renderOrder = 19;
             g.add(m);
         };
+        if (CLASSIC_TOON_ON) {   // קרטון: קרן מצוירת אחת
+            const sp = new THREE.Sprite(toonWeaponMat('laser')); sp.scale.set(0.34, 1.6, 1); sp.renderOrder = 19; g.add(sp);
+        } else {
         layer(sh.outer, 0.36, 1.24);   // הילה רחבה ומוארכת
         layer(sh.mid, 0.19, 1.02);     // גוף אדום צפוף
         layer(sh.core, 0.075, 0.78);   // ליבה לבנה חמה
+        }
         g.position.set(x, y + 0.5, 0.4);
         g.userData = { hit: new Set() };
         scene.add(g);
@@ -4664,6 +4712,10 @@ window.addEventListener('DOMContentLoaded', () => {
         sphere.renderOrder = 22;
 
         g.add(tail, glow, sphere);
+        if (CLASSIC_TOON_ON) {   // קרטון: כדור ברק מצויר במקום הכדור הזוהר
+            tail.visible = false; sphere.visible = false;
+            glow.material = toonWeaponMat('orb'); glow.scale.set(1.25, 1.25, 1);
+        }
         g.userData = {
             sphere, glow,
             seed: Math.random() * 100,
@@ -5315,7 +5367,14 @@ window.addEventListener('DOMContentLoaded', () => {
         return impact;
     }
 
+    function spawnToonStar(x, y, z, size, life) {   // כוכב הבזק מצויר קטן (ירייה / פגיעה)
+        const star = new THREE.Sprite(new THREE.SpriteMaterial({ map: toonStarTexture(), transparent: true, depthTest: false, toneMapped: false }));
+        star.position.set(x, y, z + 0.3); star.renderOrder = 21; star.material.rotation = Math.random() * 1.5;
+        star.userData = { type: 'star', life, maxLife: life, s: size };
+        scene.add(star); effects.push(star);
+    }
     function spawnMuzzleFlash(x, y, z, color = 0xfff1a8) {
+        if (CLASSIC_TOON_ON) { spawnToonStar(x, y, z, 0.62, 5); return; }
         const flash = new THREE.Mesh(
             new THREE.SphereGeometry(0.24, 8, 8),
             new THREE.MeshBasicMaterial({
@@ -5337,6 +5396,11 @@ window.addEventListener('DOMContentLoaded', () => {
     }
 
     function spawnImpactBurst(x, y, z, color = 0xfde68a) {
+        if (CLASSIC_TOON_ON) {   // קרטון: כוכב פגיעה קטן ושני ענני אבק
+            spawnToonStar(x, y - 0.2, z, 0.75, 7);
+            if (dust.cloud) for (let i = 0; i < 2; i++) emit(dust.cloud, x + (Math.random() - 0.5) * 0.4, y - 0.3, z + 0.4, (Math.random() - 0.5) * 1.2, 0.4 + Math.random() * 0.4, 0.2, 0.4, 0.28, 0);
+            return;
+        }
         const count = 6;
         for (let i = 0; i < count; i++) {
             const particle = new THREE.Mesh(
@@ -5444,6 +5508,75 @@ window.addEventListener('DOMContentLoaded', () => {
         pass('rgb(255,255,255)', 0, -0.13, -0.17, 0.86);   // אור (מוזז למעלה-שמאלה)
         const t = new THREE.CanvasTexture(c); return t;
     }
+    // ---- הר הגעש: עשן מצויר שעולה מהלוע וגחלים שנזרקות ממנו. הלוע מצויר בטפט, אז מחשבים איפה הוא
+    // נמצא על המסך (לפי החיתוך וההזזה של הטפט) ומציבים את העשן רחוק מאחורי כל הסלעים, בדיוק מעליו.
+    const VOLCANO_CRATER = { u: 0.508, v: 0.262 };   // מיקום הלוע בתמונה (0-1, מלמעלה)
+    const vfx = { smoke: null, ember: null, acc: 0, eacc: 0, moteCol: { value: new THREE.Color(1.0, 0.86, 0.6) } };
+    const _vA = new THREE.Vector3(), _vB = new THREE.Vector3();
+    function craterWorld(D, out) {
+        const t = wallpaperTex;
+        if (!t || !t.image) return false;
+        const su = (VOLCANO_CRATER.u - t.offset.x) / t.repeat.x, sv = ((1 - VOLCANO_CRATER.v) - t.offset.y) / t.repeat.y;
+        _vA.set(su * 2 - 1, sv * 2 - 1, 0.5).unproject(camera);
+        _vB.copy(_vA).sub(camera.position).normalize();
+        out.copy(camera.position).addScaledVector(_vB, D);
+        return true;
+    }
+    function initVolcanoFx() {
+        vfx.smoke = makeParticlePool(22); vfx.ember = makeParticlePool(40);
+        const sm = particleMaterial(toonPuffTexture(), false, false, true);
+        sm.uniforms.color = { value: new THREE.Color(0.32, 0.22, 0.27) };
+        vfx.smoke.pts = new THREE.Points(vfx.smoke.geo, sm);
+        const em = particleMaterial(null, false, true);
+        em.uniforms.color = { value: new THREE.Color(1.0, 0.3, 0.02) };
+        vfx.ember.pts = new THREE.Points(vfx.ember.geo, em);
+        [vfx.smoke, vfx.ember].forEach((P, i) => { P.pts.frustumCulled = false; P.pts.renderOrder = 3 + i; P.pts.userData.keep = true; scene.add(P.pts); });
+    }
+    const _crater = new THREE.Vector3();
+    function updateVolcanoFx(dt, tt) {
+        const on = CLASSIC_TOON_ON && builtMapId === 'sand' && !!wallpaperTex;
+        if (dust.mote) {   // אבק מרחף -> גחלים כתומות שעולות לאט (רק בהר הגעש)
+            dust.mote.pts.material.uniforms.color = on ? vfx.moteColV || (vfx.moteColV = { value: new THREE.Color(1.0, 0.32, 0.04) }) : dust.color;
+            if (on) { const M = dust.mote; for (let i = 0; i < M.n; i++) { M.pos[i * 3 + 1] += 0.35 * dt; if (M.pos[i * 3 + 1] > 4.2) M.pos[i * 3 + 1] = 0.2; } }
+        }
+        if (!on) { if (vfx.smoke) vfx.smoke.pts.visible = vfx.ember.pts.visible = false; return; }
+        if (!vfx.smoke) initVolcanoFx();
+        const D = 55, H = 2 * D * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2);
+        if (!craterWorld(D, _crater)) return;
+        const scl = renderer.domElement.height / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2));
+        vfx.smoke.pts.material.uniforms.scale.value = vfx.ember.pts.material.uniforms.scale.value = scl;
+        vfx.acc += dt * 2.6;
+        while (vfx.acc >= 1) {   // עשן
+            vfx.acc -= 1;
+            emit(vfx.smoke, _crater.x + (Math.random() - 0.5) * 0.03 * H, _crater.y + 0.01 * H, _crater.z, (0.004 + Math.random() * 0.01) * H, (0.035 + Math.random() * 0.015) * H, 0, 4.5 + Math.random() * 1.5, 0.05 * H, 0);
+        }
+        vfx.eacc += dt * 7;
+        while (vfx.eacc >= 1) {   // גחלים מהלוע
+            vfx.eacc -= 1;
+            emit(vfx.ember, _crater.x + (Math.random() - 0.5) * 0.05 * H, _crater.y, _crater.z + 0.5, (Math.random() - 0.5) * 0.07 * H, (0.07 + Math.random() * 0.07) * H, 0, 1.6 + Math.random() * 0.8, 0.006 * H + Math.random() * 0.004 * H, 0);
+        }
+        const S = vfx.smoke; let any = false;
+        for (let i = 0; i < S.n; i++) {
+            if (S.life[i] <= 0) { S.alpha[i] = 0; continue; }
+            any = true; S.life[i] -= dt;
+            const t = 1 - Math.max(0, S.life[i]) / S.max[i];
+            S.pos[i * 3] += S.vel[i * 3] * dt; S.pos[i * 3 + 1] += S.vel[i * 3 + 1] * dt * (1 - t * 0.4);
+            S.rot[i] = S.spin[i] * 0.2;
+            S.size[i] = S.s0[i] * (1 + t * 2.6);
+            S.alpha[i] = Math.min(1, t * 6) * (t > 0.65 ? (1 - t) / 0.35 : 1);
+        }
+        S.pts.visible = any;
+        const E = vfx.ember; any = false;
+        for (let i = 0; i < E.n; i++) {
+            if (E.life[i] <= 0) { E.alpha[i] = 0; continue; }
+            any = true; E.life[i] -= dt;
+            E.vel[i * 3 + 1] -= 0.09 * H * dt;
+            E.pos[i * 3] += E.vel[i * 3] * dt; E.pos[i * 3 + 1] += E.vel[i * 3 + 1] * dt;
+            E.size[i] = E.s0[i]; E.alpha[i] = Math.min(1, E.life[i] / E.max[i] * 2.5);
+        }
+        E.pts.visible = any;
+        [S, E].forEach(P => { const a = P.geo.attributes; a.position.needsUpdate = a.asize.needsUpdate = a.aalpha.needsUpdate = a.arot.needsUpdate = a.atint.needsUpdate = true; });
+    }
     function initDriveDust() {
         dust.cloud = makeParticlePool(DUST_N); dust.grain = makeParticlePool(GRAIN_N);
         [[dust.cloud, false], [dust.grain, true]].forEach(([P, gr]) => {
@@ -5540,6 +5673,7 @@ window.addEventListener('DOMContentLoaded', () => {
             M.alpha[i] = 0.16 + 0.42 * tw * tw;
             M.size[i] = M.s0[i] * sc;
         }
+        updateVolcanoFx(dt, tt);
         [C, G, M].forEach(P => { const a = P.geo.attributes; a.position.needsUpdate = a.asize.needsUpdate = a.aalpha.needsUpdate = a.arot.needsUpdate = a.atint.needsUpdate = true; });
     }
 
