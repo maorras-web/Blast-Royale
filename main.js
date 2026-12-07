@@ -1,4 +1,4 @@
-const AV = 5;   // גרסה: מעלים את המספר בכל עדכון כדי שהדפדפן יטען קבצים חדשים ולא ישנים מהזיכרון
+const AV = 6;   // גרסה: מעלים את המספר בכל עדכון כדי שהדפדפן יטען קבצים חדשים ולא ישנים מהזיכרון
 // ==========================================
 // Tank Duel - artillery game
 // כל המפה והטנקים מצוירים "בלי תאורה" (התאורה אפויה בצבעים) כדי שירוץ גם בטלפונים חלשים.
@@ -17,7 +17,7 @@ const camLook = AIM_LK.clone();
 // ---------- sky (gradient + soft clouds drawn once) ----------
 {
  const sc = document.createElement('canvas'); sc.width = 256; sc.height = 512; const sx = sc.getContext('2d');
- const sg = sx.createLinearGradient(0,0,0,512); sg.addColorStop(0,'#5fa8ec'); sg.addColorStop(0.45,'#8cc4f2'); sg.addColorStop(0.62,'#b4daf4'); sg.addColorStop(1,'#c4e0ee');
+ const sg = sx.createLinearGradient(0,0,0,512); sg.addColorStop(0,'#4f9ade'); sg.addColorStop(0.42,'#8ec2ea'); sg.addColorStop(0.6,'#d2dcd6'); sg.addColorStop(0.72,'#ecd8b8'); sg.addColorStop(1,'#f0dcbc');
  sx.fillStyle = sg; sx.fillRect(0,0,256,512);
  const cloud = (cx,cy,w,sd) => { let r=sd; const rnd=()=>(r=(r*9301+49297)%233280)/233280; const P=[];
   for(let k=0;k<7;k++){const t=k/6-.5;P.push([cx+t*w+(rnd()-.5)*w*.12,cy-(.5-Math.abs(t))*w*.28*(.7+rnd()*.6),w*(.17+(.5-Math.abs(t))*.22)*(.8+rnd()*.4)]);}
@@ -44,6 +44,8 @@ const TX = {
  shadow: radTex([[0,'rgba(0,0,0,0.45)'],[1,'rgba(0,0,0,0)']]),
  fire: radTex([[0,'rgba(255,255,220,1)'],[0.3,'rgba(255,200,80,0.95)'],[0.65,'rgba(255,110,30,0.6)'],[1,'rgba(255,80,20,0)']]),
  smoke: radTex([[0,'rgba(120,112,104,0.85)'],[0.6,'rgba(110,104,98,0.45)'],[1,'rgba(100,96,92,0)']]),
+ wsmoke: radTex([[0,'rgba(58,52,50,0.95)'],[0.5,'rgba(70,64,60,0.6)'],[1,'rgba(80,74,70,0)']]),
+ sand: radTex([[0,'rgba(236,204,150,0.55)'],[0.6,'rgba(232,200,146,0.22)'],[1,'rgba(230,198,144,0)']]),
  dust: radTex([[0,'rgba(196,160,112,0.8)'],[0.6,'rgba(180,146,100,0.4)'],[1,'rgba(170,140,100,0)']]),
  splash: radTex([[0,'rgba(255,255,255,0.95)'],[0.6,'rgba(220,244,250,0.6)'],[1,'rgba(200,236,246,0)']]),
  dot: (() => { const c = document.createElement('canvas'); c.width = c.height = 32; const g = c.getContext('2d'); g.fillStyle = '#fff'; g.beginPath(); g.arc(16,16,12,0,7); g.fill(); g.strokeStyle = 'rgba(90,58,0,0.55)'; g.lineWidth = 4; g.stroke(); return new THREE.CanvasTexture(c); })(),
@@ -59,8 +61,8 @@ const TX = {
 let HG = null; const WL = -1.0;
 function H(x, z) {
  if (!HG) return 0;
- const fx = Math.max(0, Math.min(239.999, x + 120)), fz = Math.max(0, Math.min(343.999, z + 320));
- const ix = fx | 0, iz = fz | 0, tx = fx - ix, tz = fz - iz, W = 241;
+ const fx = Math.max(0, Math.min(335.999, x + 168)), fz = Math.max(0, Math.min(481.999, z + 448));
+ const ix = fx | 0, iz = fz | 0, tx = fx - ix, tz = fz - iz, W = 337;
  const a = HG[iz*W+ix], b = HG[iz*W+ix+1], c = HG[(iz+1)*W+ix], d = HG[(iz+1)*W+ix+1];
  return ((a*(1-tx) + b*tx)*(1-tz) + (c*(1-tx) + d*tx)*tz) / 100;
 }
@@ -96,17 +98,25 @@ function muzzle(T, out, dir) {
 const G = 14, VMIN = 22, VMAX = 60;            // gravity, shell speed range (power 0..100%)
 const ST = {turn: 'load', power: 50, wind: 0, enemyShots: 0, big: 2, useBig: false, timer: 0, over: false};
 let P = null, E = null;
-const PPOS = new THREE.Vector3(0, 0, 0), EPOS = new THREE.Vector3(6, 1.3, -100);
+const PPOS = new THREE.Vector3(0, 0, 0), EPOS = new THREE.Vector3(8.4, 1.56, -140);
 let pend = 4;
 const ready = () => { if (--pend) return; $('load').style.display = 'none'; showIntro(); };
 // coins are shared with the main game (same saved value)
 const getCoins = () => { try { return parseInt(localStorage.getItem('td_coins')) || 0; } catch (e) { return 0; } };
 const addCoins = n => { try { localStorage.setItem('td_coins', getCoins() + n); } catch (e) {} };
 function showIntro() { ST.turn = 'intro'; setTurnChip('', false); setControls(false); $('hud').style.visibility = 'hidden'; $('inCoins').textContent = getCoins(); $('intro').classList.add('show'); }
-new THREE.GLTFLoader().load('arena.glb?v=' + AV, g => { g.scene.traverse(o => { if (o.isMesh) o.material = VC(o.name.startsWith('LF_')); }); scene.add(g.scene); ready(); });
-fetch('arena_h.bin?v=' + AV).then(r => r.arrayBuffer()).then(b => { HG = new Int16Array(b); ready(); });
-makeTank('tank_art.glb?v=' + AV, PPOS, 0, T => { P = T; ready(); });
-makeTank('tank_enemy.glb?v=' + AV, EPOS, Math.PI + Math.atan2(EPOS.x, -EPOS.z) * -1, T => { E = T; E.elev = 36; E.set(); ready(); });
+// ground: one baked image (colour + light + sharp shadows + sand detail); more texels in the play area
+const GTEX = new THREE.TextureLoader().load('desert_ground.jpg?v=' + AV); GTEX.flipY = false; GTEX.anisotropy = 2;
+const GroundMat = new THREE.ShaderMaterial({uniforms:{map:{value:GTEX}, dark:{value:0}},
+ vertexShader:'attribute vec4 color; varying vec4 vC; varying vec2 vW; void main(){ vC = color; vW = position.xz; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }',
+ fragmentShader:'uniform sampler2D map; varying vec4 vC; varying vec2 vW; void main(){ float x = vW.x, z = vW.y;'+
+  'float u = x < -56.0 ? (x+168.0)/1120.0 : (x < 56.0 ? 0.1+(x+56.0)/140.0 : 0.9+(x-56.0)/1120.0);'+
+  'float v = z > -196.0 ? (34.0-z)/287.5 : 0.8+(-196.0-z)/1260.0;'+
+  'gl_FragColor = vec4(mix(vC.rgb, texture2D(map, vec2(u, v)).rgb, vC.a), 1.0); }'});   // steep cliffs + far land keep their vertex colour
+new THREE.GLTFLoader().load('desert.glb?v=' + AV, g => { g.scene.traverse(o => { if (o.isMesh) o.material = o.name === 'terrain' ? GroundMat : VC(o.name.startsWith('LF_')); }); scene.add(g.scene); ready(); });
+fetch('desert_h.bin?v=' + AV).then(r => r.arrayBuffer()).then(b => { HG = new Int16Array(b); ready(); });
+makeTank('tank2.glb?v=' + AV, PPOS, 0, T => { P = T; ready(); });
+makeTank('tank2_enemy.glb?v=' + AV, EPOS, Math.PI + Math.atan2(EPOS.x, -EPOS.z) * -1, T => { E = T; E.elev = 36; E.set(); ready(); });
 const marker = new THREE.Sprite(new THREE.SpriteMaterial({map:TX.marker, depthTest:false})); marker.scale.setScalar(2.6); marker.renderOrder = 10; scene.add(marker);
 
 // aim dots (first part of the flight)
@@ -220,7 +230,7 @@ function stepShell(dt) {
    SH.pos.copy(_seg).lerp(SH.pos.clone(), Math.max(0, Math.min(1, f))); SH.pos.y = top;
    return impact(SH.pos.clone(), null, gy < WL);
   }
-  if (SH.pos.z < -320 || SH.pos.z > 40 || Math.abs(SH.pos.x) > 120 || SH.t > 12) return impact(null, null);
+  if (SH.pos.z < -448 || SH.pos.z > 40 || Math.abs(SH.pos.x) > 168 || SH.t > 12) return impact(null, null);
  }
  shell.position.copy(SH.pos); shell.lookAt(_pp.copy(SH.pos).add(SH.vel));
  SH.trailT -= dt; if (SH.trailT <= 0) { SH.trailT = 0.035; puff(SH.pos, TX.smoke, 1, 0.5, 0.9, 0.55); }
@@ -242,7 +252,7 @@ function puff(p, tex, n, size, life, op = 0.9, spread = 0.6, rise = 1.2) {
 const DEB = [];
 const debGeo = new THREE.BoxGeometry(1, 1, 1);
 const waterMat = new THREE.MeshBasicMaterial({color: 0xdff6fa});
-const debMats = [0x7a5530, 0x9b6c3e, 0x5f9a38, 0x8fc04e, 0x6e6a66].map(c => new THREE.MeshBasicMaterial({color:c}));
+const debMats = [0x9a6a3c, 0xc89a5e, 0xdcb47a, 0xb07a48, 0x6e6a66].map(c => new THREE.MeshBasicMaterial({color:c}));
 for (let k = 0; k < 28; k++) { const m = new THREE.Mesh(debGeo, debMats[k % debMats.length]); m.visible = false; scene.add(m); DEB.push({m, v: new THREE.Vector3(), life: 0, spin: new THREE.Vector3()}); }
 function debris(p, n, power, water) {
  let c = 0;
@@ -266,13 +276,25 @@ function explode(p, big, water) {
   puff(p, TX.dust, 5, 2.6, 1.6, 0.8, 2.6, 0.6); debris(p, big ? 22 : 16, big ? 11 : 9, false); crater(p, big ? 3.6 : 2.7);
  }
 }
+// ---------- ambient life: smoke from the burnt wrecks, sand blown by the wind (a few pooled sprites) ----------
+const SMOKERS = [[-16.8, -70], [21, -114.8]].map(([x, z]) => new THREE.Vector3(x, 0, z)); let smokeT = 0, dustT = 0;
+function ambient(dt) {
+ if (!HG) return;
+ smokeT -= dt; dustT -= dt; const w = ST.wind || 0;
+ if (smokeT <= 0) { smokeT = 0.45;
+  for (const p of SMOKERS) { const s = sprite(TX.wsmoke, false); s.position.set(p.x + (Math.random()-.5)*0.6, H(p.x, p.z) + 1.2, p.z + (Math.random()-.5)*0.6);
+   FX.push({s, life: 5.5, max: 5.5, s0: 1.3, s1: 6.5 + Math.random()*2, op: 0.75, vy: 1.9 + Math.random()*0.4, vx: 0.35 + w*0.22, vz: (Math.random()-.5)*0.3, drag: 0.996}); } }
+ if (dustT <= 0) { dustT = 0.9;
+  const x = (Math.random()-.5)*64, z = -10 - Math.random()*135; const s = sprite(TX.sand, false); s.position.set(x, H(x, z) + 0.7, z);
+  FX.push({s, life: 4.5, max: 4.5, s0: 2.5, s1: 7, op: 0.32, vy: 0.12, vx: (w >= 0 ? 1 : -1) * (1.6 + Math.abs(w)*0.5), vz: 0.3, drag: 1}); }
+}
 function updFX(dt) {
  for (let i = FX.length - 1; i >= 0; i--) {
   const f = FX[i]; f.life -= dt; const k = 1 - Math.max(0, f.life) / f.max;
   if (f.life <= 0) { f.s.visible = false; FX.splice(i, 1); continue; }
   f.s.scale.setScalar(f.s0 + (f.s1 - f.s0) * (1 - Math.pow(1 - k, 2)));
   f.s.material.opacity = f.op * (1 - k) * (k < 0.08 ? k / 0.08 : 1);
-  if (f.vy) { f.s.position.y += f.vy*dt; f.s.position.x += f.vx*dt; f.s.position.z += f.vz*dt; f.vy *= 0.97; }
+  if (f.vy) { f.s.position.y += f.vy*dt; f.s.position.x += f.vx*dt; f.s.position.z += f.vz*dt; f.vy *= f.drag || 0.97; }
  }
  for (const d of DEB) {
   if (d.life <= 0) continue; d.life -= dt; d.v.y -= 24*dt; d.m.position.addScaledVector(d.v, dt);
@@ -391,7 +413,7 @@ function camTarget(dt) {
  }
  if (ST.turn === 'intro') {   // slow fly-around behind the menu
   const t = performance.now() / 1000 * 0.06;
-  _cp.set(Math.sin(t) * 16, 22 + Math.sin(t * 1.7) * 2, -40 + Math.cos(t) * 48); _lk.set(EPOS.x * 0.5, 0, -52);
+  _cp.set(Math.sin(t) * 22, 28 + Math.sin(t * 1.7) * 2, -56 + Math.cos(t) * 66); _lk.set(EPOS.x * 0.5, 0, -73);
   return 0.9;
  }
  _cp.copy(AIM_CP); _lk.copy(AIM_LK); return 2.6;
@@ -422,7 +444,7 @@ function loop(now) {
    if (T.hitT > 0) { T.hitT -= dt; T.root.rotation.z = Math.sin(T.hitT * 40) * 0.05 * T.hitT; } else T.root.rotation.z = 0;
   }
   marker.visible = ST.turn === 'player'; marker.position.set(E.pos.x, E.pos.y + 6.5 + Math.sin(now/300)*0.3, E.pos.z);
-  updateDots(); updFX(dt);
+  updateDots(); ambient(dt); updFX(dt);
   const k = camTarget(dt), a = 1 - Math.exp(-k * dt);
   cam.position.lerp(_cp, a); camLook.lerp(_lk, a);
   cam.lookAt(camLook);
@@ -434,4 +456,19 @@ $('ver').textContent = 'v' + AV;
 requestAnimationFrame(loop);
 addEventListener('resize', () => { cam.aspect = innerWidth/innerHeight; cam.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
 // test hooks
-window.__g = {simLand, solveShot, VMIN, VMAX, ST, get P(){return P}, get E(){return E}, fire: () => fire(P, E), cam, renderer, H};
+
+// ---------- forced full screen: every tap re-enters full screen if the player left it ----------
+function isFS() { return !!(document.fullscreenElement || document.webkitFullscreenElement); }
+function goFS() {
+ if (isFS()) return;
+ const el = document.documentElement, rq = el.requestFullscreen || el.webkitRequestFullscreen;
+ if (!rq) return;                                   // iPhone Safari has no full screen API (use "Add to Home Screen")
+ try {
+  const p = rq.call(el, {navigationUI: 'hide'});
+  const lock = () => { try { screen.orientation && screen.orientation.lock && screen.orientation.lock('portrait').catch(() => {}); } catch (e) {} };
+  if (p && p.then) p.then(lock).catch(() => {}); else lock();
+ } catch (e) {}
+}
+['pointerup', 'touchend', 'click'].forEach(ev => addEventListener(ev, goFS, {capture: true, passive: true}));
+const fsResize = () => setTimeout(() => dispatchEvent(new Event('resize')), 120);
+document.addEventListener('fullscreenchange', fsResize); document.addEventListener('webkitfullscreenchange', fsResize);
