@@ -25,7 +25,7 @@ canvas{display:block}
 .wind{position:absolute;top:118px;left:50%;transform:translateX(-50%);font-size:12px;font-weight:600;background:rgba(28,44,30,.6);padding:3px 10px;border-radius:12px;white-space:nowrap}
 .ctl{transition:opacity .25s}
 .off .ctl{opacity:0;pointer-events:none}
-.side{position:absolute;bottom:150px;width:64px;height:230px;display:flex;flex-direction:column;align-items:center;gap:6px;pointer-events:auto}
+.side{position:absolute;bottom:110px;width:64px;height:230px;display:flex;flex-direction:column;align-items:center;gap:6px;pointer-events:auto}
 .side.l{left:4px}.side.r{right:4px}
 .lbl{font-size:11px;font-weight:700;letter-spacing:.5px;background:rgba(28,44,30,.7);padding:2px 7px;border-radius:9px}
 .track{position:relative;flex:1;width:16px;border-radius:10px;background:rgba(28,44,30,.65);border:2px solid rgba(255,255,255,.25)}
@@ -37,6 +37,9 @@ canvas{display:block}
 .btn{pointer-events:auto;cursor:pointer}
 .rot{width:52px;height:52px;border-radius:50%;background:rgba(28,44,30,.7);border:2px solid rgba(255,255,255,.3);display:grid;place-items:center;font-size:22px;font-weight:700}
 .rot:active,.rot.on{background:rgba(255,211,77,.9);color:#5a3a00}
+.hint{width:150px;text-align:center;font-weight:700;font-size:14px;line-height:1.25;background:rgba(28,44,30,.72);border:2px solid rgba(255,255,255,.25);border-radius:16px;padding:8px 6px}
+.hint b{font-size:18px}.hint span{color:#ffd34d;font-size:13px}
+.hint.go{background:rgba(240,106,40,.92);border-color:#fff3dc}.hint.go span{color:#fff}
 .fire{width:88px;height:88px;border-radius:50%;background:radial-gradient(circle at 50% 35%,#ffb35c,#f06a28 70%);border:4px solid #fff3dc;box-shadow:0 6px 0 #a8401a,0 10px 20px rgba(0,0,0,.25);display:grid;place-items:center;font-weight:700;font-size:22px;color:#fff;text-shadow:0 2px 0 rgba(120,40,0,.6);transition:transform .08s}
 .fire:active{transform:translateY(4px);box-shadow:0 2px 0 #a8401a}
 .ammo{width:56px;height:58px;border-radius:16px;background:rgba(28,44,30,.72);border:2px solid rgba(255,255,255,.25);display:grid;place-items:center;font-size:11px;font-weight:700}
@@ -67,17 +70,19 @@ canvas{display:block}
  <div class="turn" id="turn">YOUR TURN</div>
  <div class="wind" id="wind">WIND ◀ 2</div>
  <div class="side l ctl" id="sA"><div class="lbl">ANGLE</div><div class="track" id="trA"><div class="knob" id="kA">▲</div></div><div class="val" id="vA">32°</div></div>
- <div class="side r ctl" id="sP"><div class="lbl">POWER</div><div class="track" id="trP"><div class="fill" id="fP"></div><div class="knob" id="kP">●</div></div><div class="val" id="vP">50%</div></div>
+ <div class="side r ctl" id="sP" style="pointer-events:none"><div class="lbl">POWER</div><div class="track" id="trP"><div class="fill" id="fP"></div><div class="knob" id="kP">●</div></div><div class="val" id="vP">50%</div></div>
  <div class="bottom ctl">
-  <div class="row"><div class="ammo btn sel" id="am0"><div><b></b>x∞</div></div><div class="rot btn" id="bL">◀</div><div class="fire btn" id="bF">FIRE</div><div class="rot btn" id="bR">▶</div><div class="ammo big btn" id="am1"><div><b></b><span id="bigN">x2</span></div></div></div>
+  <div class="row"><div class="ammo btn sel" id="am0"><div><b></b>x∞</div></div><div class="hint" id="hint"><b>☝</b> DRAG TO AIM<br><span>RELEASE TO FIRE</span></div><div class="ammo big btn" id="am1"><div><b></b><span id="bigN">x2</span></div></div></div>
  </div>
  <div id="pops"></div>
+ <div style="position:absolute;left:6px;bottom:2px;font-size:10px;opacity:.6" id="ver"></div>
 </div>
 <div class="end" id="end"><div class="badge" id="endB">★</div><h1 id="endT">VICTORY</h1><div class="rw" id="endR">+300 coins</div><div class="again" id="again">PLAY AGAIN</div></div>
 <div class="load" id="load">Loading…</div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
 <script>
+const AV = 3;   // גרסה: מעלים את המספר בכל עדכון כדי שהדפדפן יטען קבצים חדשים ולא ישנים מהזיכרון
 // ==========================================
 // Blast Royale - artillery duel (prototype)
 // כל המפה והטנקים מצוירים "בלי תאורה" (התאורה אפויה בצבעים) כדי שירוץ גם בטלפונים חלשים.
@@ -148,15 +153,18 @@ function H(x, z) {
 const SC = 1.12, PIV = new THREE.Vector3(0, 1.74*SC, -0.78*SC), BAR_LEN = 1.86*SC, BAKED_ELEV = 32;
 function makeTank(file, pos, yaw, cb) {
  new THREE.GLTFLoader().load(file, g => {
-  const T = {root: new THREE.Group(), body: g.scene, elev: 32, yaw, pos: pos.clone(), mats: [], recoil: 0, hp: 100};
-  const pivot = new THREE.Group(); pivot.position.copy(PIV); T.pivot = pivot;
-  const bars = [];
-  g.scene.traverse(o => { if (o.isMesh) { o.material = VC(false); T.mats.push(o.material); if (o.name.startsWith('CL_Barrels')) bars.push(o); } });
+  // hull (body + tracks) keeps its heading; only the turret (+ barrels) turns when aiming
+  const T = {root: new THREE.Group(), body: g.scene, elev: 32, yaw, hull: yaw, pos: pos.clone(), mats: [], recoil: 0, hp: 100};
+  const tur = new THREE.Group(); T.tur = tur;
+  const pivot = new THREE.Group(); pivot.position.copy(PIV); T.pivot = pivot; tur.add(pivot);
+  const bars = [], turs = [];
+  g.scene.traverse(o => { if (o.isMesh) { o.material = VC(false); T.mats.push(o.material); if (o.name.startsWith('CL_Barrels')) bars.push(o); if (o.name.startsWith('CL_Turret')) turs.push(o); } });
   bars.forEach(o => { o.parent.remove(o); o.position.sub(PIV); pivot.add(o); });
-  T.root.add(g.scene); T.root.add(pivot);
+  turs.forEach(o => { o.parent.remove(o); tur.add(o); });
+  T.root.add(g.scene); T.root.add(tur);
   const sh = new THREE.Mesh(new THREE.PlaneGeometry(4.6, 6.4), new THREE.MeshBasicMaterial({map:TX.shadow, transparent:true, depthWrite:false}));
   sh.rotation.x = -Math.PI/2; sh.position.y = 0.04; T.root.add(sh);
-  T.root.position.copy(pos); scene.add(T.root); T.set = () => { T.root.rotation.y = T.yaw; pivot.rotation.x = (T.elev - BAKED_ELEV) * Math.PI/180; };
+  T.root.position.copy(pos); scene.add(T.root); T.set = () => { T.root.rotation.y = T.hull; tur.rotation.y = T.yaw - T.hull; pivot.rotation.x = (T.elev - BAKED_ELEV) * Math.PI/180; };
   T.set(); cb(T);
  });
 }
@@ -175,10 +183,10 @@ let P = null, E = null;
 const PPOS = new THREE.Vector3(0, 0, 0), EPOS = new THREE.Vector3(6, 1.3, -100);
 let pend = 4;
 const ready = () => { if (--pend) return; $('load').style.display = 'none'; newRound(); };
-new THREE.GLTFLoader().load('arena.glb', g => { g.scene.traverse(o => { if (o.isMesh) o.material = VC(o.name.startsWith('LF_')); }); scene.add(g.scene); ready(); });
-fetch('arena_h.bin').then(r => r.arrayBuffer()).then(b => { HG = new Int16Array(b); ready(); });
-makeTank('tank_art.glb', PPOS, 0, T => { P = T; ready(); });
-makeTank('tank_enemy.glb', EPOS, Math.PI + Math.atan2(EPOS.x, -EPOS.z) * -1, T => { E = T; E.elev = 36; E.set(); ready(); });
+new THREE.GLTFLoader().load('arena.glb?v=' + AV, g => { g.scene.traverse(o => { if (o.isMesh) o.material = VC(o.name.startsWith('LF_')); }); scene.add(g.scene); ready(); });
+fetch('arena_h.bin?v=' + AV).then(r => r.arrayBuffer()).then(b => { HG = new Int16Array(b); ready(); });
+makeTank('tank_art.glb?v=' + AV, PPOS, 0, T => { P = T; ready(); });
+makeTank('tank_enemy.glb?v=' + AV, EPOS, Math.PI + Math.atan2(EPOS.x, -EPOS.z) * -1, T => { E = T; E.elev = 36; E.set(); ready(); });
 const marker = new THREE.Sprite(new THREE.SpriteMaterial({map:TX.marker, depthTest:false})); marker.scale.setScalar(2.6); marker.renderOrder = 10; scene.add(marker);
 
 // aim dots (first part of the flight)
@@ -221,21 +229,30 @@ function dragTrack(el, fn) {
  el.parentElement.addEventListener('pointerup', () => on = false); el.parentElement.addEventListener('pointercancel', () => on = false);
 }
 dragTrack($('trA'), t => { P.elev = 10 + 50*t; P.set(); setAimHUD(); });
-dragTrack($('trP'), t => { ST.power = 100*t; setAimHUD(); });
-let yawHold = 0;
-for (const [id, s] of [['bL', 1], ['bR', -1]]) {
- const b = $(id);
- b.addEventListener('pointerdown', e => { if (ST.turn === 'player') { yawHold = s; b.classList.add('on'); } });
- const up = () => { if (yawHold === s) yawHold = 0; b.classList.remove('on'); };
- b.addEventListener('pointerup', up); b.addEventListener('pointerleave', up); b.addEventListener('pointercancel', up);
-}
-// drag left/right on the open screen also turns the tank
-let swipe = null;
-renderer.domElement.addEventListener('pointerdown', e => { if (ST.turn === 'player') swipe = {x: e.clientX, yaw: P.yaw}; });
-addEventListener('pointermove', e => { if (swipe && ST.turn === 'player') { P.yaw = clampYaw(swipe.yaw - (e.clientX - swipe.x) * 0.004); P.set(); } });
-addEventListener('pointerup', () => swipe = null);
-const clampYaw = y => Math.max(-0.45, Math.min(0.45, y));
-$('bF').addEventListener('click', () => { if (ST.turn === 'player') fire(P, E); });
+// one gesture: put a finger anywhere and drag - left/right turns the turret, pull down = more power (like a slingshot).
+// lifting the finger fires. (a tap without dragging does nothing; dragging back to where you started cancels)
+const clampYaw = y => Math.max(-0.6, Math.min(0.6, y));
+let aim = null;
+renderer.domElement.addEventListener('pointerdown', e => {
+ if (ST.turn !== 'player') return;
+ aim = {id: e.pointerId, x: e.clientX, y: e.clientY, yaw: P.yaw, power: ST.power, moved: false};
+ renderer.domElement.setPointerCapture(e.pointerId);
+});
+renderer.domElement.addEventListener('pointermove', e => {
+ if (!aim || e.pointerId !== aim.id || ST.turn !== 'player') return;
+ const dx = e.clientX - aim.x, dy = e.clientY - aim.y;
+ aim.moved = Math.hypot(dx, dy) > 12;
+ P.yaw = clampYaw(aim.yaw - dx * 0.0035); P.set();
+ ST.power = Math.max(0, Math.min(100, aim.power + dy * 0.28)); setAimHUD();
+ $('hint').classList.toggle('go', aim.moved);
+});
+const endAim = e => {
+ if (!aim || e.pointerId !== aim.id) return;
+ const go = aim.moved && ST.turn === 'player'; aim = null; $('hint').classList.remove('go');
+ if (go) fire(P, E);
+};
+renderer.domElement.addEventListener('pointerup', endAim);
+renderer.domElement.addEventListener('pointercancel', e => { aim = null; $('hint').classList.remove('go'); });
 $('am0').addEventListener('click', () => { ST.useBig = false; $('am0').classList.add('sel'); $('am1').classList.remove('sel'); });
 $('am1').addEventListener('click', () => { if (ST.big > 0) { ST.useBig = true; $('am1').classList.add('sel'); $('am0').classList.remove('sel'); } });
 $('again').addEventListener('click', () => { $('end').classList.remove('show'); resetMatch(); });
@@ -365,7 +382,7 @@ function impact(p, hitT, water) {
   else label = water ? 'SPLASH!' : (dist < 14 ? 'SO CLOSE!' : 'MISS');
  } else {
   dmg = Math.round((24 + Math.random()*10) * mult);
-  const local = p.clone().sub(T.root.position).applyAxisAngle(new THREE.Vector3(0,1,0), -T.yaw);
+  const local = p.clone().sub(T.root.position).applyAxisAngle(new THREE.Vector3(0,1,0), -T.hull);
   label = local.y > 2.0 ? 'TURRET HIT' : (Math.abs(local.x) > 1.2 ? 'TRACK HIT' : 'HULL HIT');
   if (dmg >= 36) label = 'CRITICAL!';
  }
@@ -458,7 +475,6 @@ function loop(now) {
  requestAnimationFrame(loop);
  const dt = Math.min(0.05, (now - last) / 1000); last = now;
  if (P && E) {
-  if (ST.turn === 'player' && yawHold) { P.yaw = clampYaw(P.yaw + yawHold * 0.22 * dt); P.set(); }
   if (ST.turn === 'fly') stepShell(dt);
   if (ST.turn === 'enemyAim') {
    ST.timer -= dt; const k = Math.min(1, 1 - (ST.timer - 0.3) / 1.2);
@@ -486,6 +502,7 @@ function loop(now) {
  }
  renderer.render(scene, cam);
 }
+$('ver').textContent = 'v' + AV;
 requestAnimationFrame(loop);
 addEventListener('resize', () => { cam.aspect = innerWidth/innerHeight; cam.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
 // test hooks
