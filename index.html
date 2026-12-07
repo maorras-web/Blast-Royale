@@ -1,156 +1,116 @@
-<!DOCTYPE html>
-<html lang="en" dir="ltr">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-    <meta name="theme-color" content="#1e1b18">
-    <meta name="mobile-web-app-capable" content="yes">
-    <meta name="apple-mobile-web-app-capable" content="yes">
-    <title>Blast Royale</title>
-    <link rel="icon" href="data:,">
-    
-    <!-- פונט Rubik מודרני -->
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@600;800;900&family=Cinzel:wght@700;900&display=swap" rel="stylesheet">
-    
-    <!-- בדיקת עלייה: אם המשחק לא עלה תוך 10 שניות, מציג על המסך מה נכשל (קובץ שלא נטען או שגיאה) -->
-    <script>
-    (function () {
-        var errs = [];
-        window.addEventListener('error', function (e) {
-            var t = e.target;
-            if (t && t !== window && (t.src || t.href)) errs.push('File did not load: ' + (t.src || t.href).split('/').pop());
-            else if (e.message) errs.push('Error: ' + e.message + (e.filename ? ' (' + e.filename.split('/').pop() + ':' + e.lineno + ')' : ''));
-        }, true);
-        setTimeout(function () {
-            if (document.querySelector('canvas')) return;   // המשחק עלה (המשחק יוצר את משטח הציור כשהוא מתחיל)
-            var d = document.createElement('div');
-            d.style.cssText = 'position:fixed;left:12px;right:12px;bottom:24px;z-index:99999;padding:14px;border-radius:12px;background:#200;color:#fff;font:14px/1.4 system-ui,sans-serif;direction:ltr;white-space:pre-wrap';
-            d.textContent = 'The game did not start.\n' + (errs.length ? errs.join('\n') : 'No error was reported (a script may still be loading - check the internet connection).');
-            document.body.appendChild(d);
-        }, 10000);
-    })();
-    </script>
-    <link rel="stylesheet" href="style.css?v=23">
-    
-    <!-- ספריית Three.js -->
-    <script defer src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-    <!-- טוען קבצי GLB (התותח הקלאסי מ-Blender) -->
-    <script defer src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
-</head>
-<body>
-
-    <!-- שכבת הגבלה: המשחק מיועד לטלפונים בלבד ובמצב אנכי -->
-    <div id="desktop-blocker" class="device-blocker">
-        <div class="device-blocker-card">
-            <div class="device-blocker-icon">📱</div>
-            <h2>Mobile Only</h2>
-            <p>This game is designed for phones in portrait mode.</p>
-            <small>Open the game on your phone to play.</small>
-        </div>
-    </div>
-
-    <div id="landscape-blocker" class="device-blocker">
-        <div class="device-blocker-card">
-            <div class="device-blocker-icon">↕️</div>
-            <h2>Rotate your phone</h2>
-            <p>Switch your phone to portrait mode to play.</p>
-        </div>
-    </div>
-
-    <!-- UI עליון בזמן משחק -->
-    <div id="ui-container">
-        <div class="ui-card">
-            <span class="ui-title">SCORE</span>
-            <span id="score-val" class="ui-value">0</span>
-        </div>
-
-        <div class="ui-card">
-            <span class="ui-title">COINS</span>
-            <span id="coins-val" class="ui-value">0</span>
-        </div>
-
-        <div class="ui-card">
-            <span class="ui-title">LEVEL</span>
-            <span id="level-text" class="ui-value">1</span>
-        </div>
-
-        <div class="ui-card" id="hp-container">
-            <div style="display: flex; justify-content: space-between; font-size: 10px; color: #a1a1aa;">
-                <span>HP</span>
-                <span id="hp-text">100 / 100</span>
-            </div>
-            <div class="hp-bar-bg">
-                <div id="hp-bar"></div>
-            </div>
-        </div>
-    </div>
-
-    <!-- מסך פתיחה (Splash / Start) -->
-    <div id="splash-screen" class="modal-overlay intro-only">
-        <div class="modal-card splash-sheet">
-            <h1 class="game-title">BLAST<br><span>ROYALE</span></h1>
-
-            <!-- שורת נתונים קבועה: מטבעות ושיא -->
-            <div class="splash-head">
-                <div class="head-stat">
-                    <span class="head-label">🪙 Coins</span>
-                    <strong id="start-coins">0</strong>
-                </div>
-                <div class="head-stat">
-                    <span class="head-label">🏆 Best</span>
-                    <strong id="start-best-score">0</strong>
-                </div>
-            </div>
-
-            <!-- אזור הגלילה: תותח, שדרוגים, מפה -->
-            <div class="splash-scroll">
-                <section class="splash-section">
-                    <div class="shop-section-title">Upgrades</div>
-                    <div class="upgrades-list">
-                        <div class="upgrade-item">
-                            <div>
-                                <div class="upg-name">Fire Power</div>
-                                <div id="power-lvl-text" class="upg-lvl">Lvl 1</div>
-                            </div>
-                            <button id="buy-power-btn" class="btn-upg">50 C</button>
-                        </div>
-
-                        <div class="upgrade-item">
-                            <div>
-                                <div class="upg-name">Fire Rate</div>
-                                <div id="rate-lvl-text" class="upg-lvl">Lvl 1</div>
-                            </div>
-                            <button id="buy-rate-btn" class="btn-upg">60 C</button>
-                        </div>
-                    </div>
-                </section>
-
-                <section class="splash-section">
-                    <div class="shop-section-title">Map</div>
-                    <div class="maps-grid">
-                        <button class="map-card selected owned" data-map-id="sand" type="button">
-                            <span class="map-icon">🌋</span>
-                            <span class="map-info"><strong>VOLCANO</strong><small>Fire mountain</small></span>
-                            <span class="map-action">Selected</span>
-                        </button>
-                        <button class="map-card" data-map-id="jungle" type="button">
-                            <span class="map-icon">🌴</span>
-                            <span class="map-info"><strong>JUNGLE</strong><small>Lost temple</small></span>
-                            <span class="map-action">300 C</span>
-                        </button>
-                    </div>
-                </section>
-            </div>
-
-            <button id="inventory-btn" class="inv-open" type="button"><span>🎒</span>INVENTORY</button>
-
-            <button id="start-btn" class="btn-primary" type="button">Start Game</button>
-        </div>
-    </div>
-
-    <!-- קובץ המשחק הראשי -->
-    <script defer src="main.js?v=279"></script>
-</body>
-</html>
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Tank Duel</title>
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Cinzel:wght@700;900&display=swap" rel="stylesheet">
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#8cc4f2;font-family:Fredoka,system-ui,sans-serif;-webkit-user-select:none;user-select:none;touch-action:none;-webkit-tap-highlight-color:transparent}
+canvas{display:block}
+#hud{position:fixed;inset:0;pointer-events:none;color:#fff}
+.top{position:absolute;top:10px;left:10px;right:10px;display:flex;gap:8px;align-items:stretch}
+.card{flex:1;background:rgba(28,44,30,.72);border:2px solid rgba(255,255,255,.18);border-radius:16px;padding:6px 9px 8px;display:flex;flex-direction:column;gap:5px;box-shadow:0 3px 0 rgba(0,0,0,.25);transition:transform .15s}
+.card.r{align-items:flex-end}
+.card.hit{animation:shake .35s}
+@keyframes shake{0%,100%{transform:translateX(0)}25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
+.who{display:flex;align-items:center;gap:7px;font-weight:700;font-size:15px;letter-spacing:.3px}
+.card.r .who{flex-direction:row-reverse}
+.av{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-size:14px;box-shadow:inset 0 -3px 0 rgba(0,0,0,.25)}
+.av.p{background:#4fc3a1}.av.e{background:#ef7d45}
+.bar{width:100%;height:12px;background:rgba(0,0,0,.35);border-radius:8px;overflow:hidden;position:relative}
+.bar i{position:absolute;top:0;bottom:0;border-radius:8px;transition:width .5s ease-out}
+.card .bar i{left:0}.card.r .bar i{right:0}
+.bar.p i{background:linear-gradient(#7ff0c8,#2fb38a)}.bar.e i{background:linear-gradient(#ffb27a,#e2562a)}
+.hp{font-size:12px;font-weight:600;opacity:.9}
+.vs{align-self:center;width:44px;height:44px;border-radius:50%;background:#ffd34d;color:#5a3a00;display:grid;place-items:center;font-weight:700;font-size:13px;box-shadow:0 3px 0 #b8861a;border:2px solid #fff6cf;flex:none}
+.turn{position:absolute;top:84px;left:50%;transform:translateX(-50%);background:rgba(255,211,77,.95);color:#5a3a00;font-weight:700;font-size:14px;padding:4px 14px;border-radius:20px;box-shadow:0 3px 0 #b8861a;white-space:nowrap;transition:opacity .2s}
+.turn.en{background:rgba(239,125,69,.95);color:#fff;box-shadow:0 3px 0 #a8401a}
+.wind{position:absolute;top:118px;left:50%;transform:translateX(-50%);font-size:12px;font-weight:600;background:rgba(28,44,30,.6);padding:3px 10px;border-radius:12px;white-space:nowrap}
+.ctl{transition:opacity .25s}
+.off .ctl{opacity:0;pointer-events:none}
+.side{position:absolute;bottom:110px;width:64px;height:230px;display:flex;flex-direction:column;align-items:center;gap:6px;pointer-events:auto}
+.side.l{left:4px}.side.r{right:4px}
+.lbl{font-size:11px;font-weight:700;letter-spacing:.5px;background:rgba(28,44,30,.7);padding:2px 7px;border-radius:9px}
+.track{position:relative;flex:1;width:16px;border-radius:10px;background:rgba(28,44,30,.65);border:2px solid rgba(255,255,255,.25)}
+.track .fill{position:absolute;left:2px;right:2px;bottom:2px;border-radius:7px;background:linear-gradient(#ff7a3d,#ffd34d)}
+.knob{position:absolute;left:50%;transform:translate(-50%,50%);width:34px;height:34px;border-radius:50%;background:#fff;border:3px solid #ffd34d;box-shadow:0 3px 0 rgba(0,0,0,.3);display:grid;place-items:center;color:#5a3a00;font-weight:700;font-size:11px}
+.val{font-size:17px;font-weight:700;text-shadow:0 2px 0 rgba(0,0,0,.35)}
+.bottom{position:absolute;left:0;right:0;bottom:18px;display:flex;flex-direction:column;align-items:center}
+.row{display:flex;align-items:center;gap:12px}
+.btn{pointer-events:auto;cursor:pointer}
+.rot{width:52px;height:52px;border-radius:50%;background:rgba(28,44,30,.7);border:2px solid rgba(255,255,255,.3);display:grid;place-items:center;font-size:22px;font-weight:700}
+.rot:active,.rot.on{background:rgba(255,211,77,.9);color:#5a3a00}
+.hint{width:150px;text-align:center;font-weight:700;font-size:14px;line-height:1.25;background:rgba(28,44,30,.72);border:2px solid rgba(255,255,255,.25);border-radius:16px;padding:8px 6px}
+.hint b{font-size:18px}.hint span{color:#ffd34d;font-size:13px}
+.hint.go{background:rgba(240,106,40,.92);border-color:#fff3dc}.hint.go span{color:#fff}
+.fire{width:88px;height:88px;border-radius:50%;background:radial-gradient(circle at 50% 35%,#ffb35c,#f06a28 70%);border:4px solid #fff3dc;box-shadow:0 6px 0 #a8401a,0 10px 20px rgba(0,0,0,.25);display:grid;place-items:center;font-weight:700;font-size:22px;color:#fff;text-shadow:0 2px 0 rgba(120,40,0,.6);transition:transform .08s}
+.fire:active{transform:translateY(4px);box-shadow:0 2px 0 #a8401a}
+.ammo{width:56px;height:58px;border-radius:16px;background:rgba(28,44,30,.72);border:2px solid rgba(255,255,255,.25);display:grid;place-items:center;font-size:11px;font-weight:700}
+.ammo.sel{border-color:#ffd34d;box-shadow:0 0 0 2px #ffd34d}
+.ammo b{display:block;width:18px;height:28px;margin:auto;border-radius:9px 9px 3px 3px;background:linear-gradient(90deg,#c98a2c,#ffd27a,#c98a2c)}
+.ammo.big b{background:linear-gradient(90deg,#3a7bd5,#9fd0ff,#3a7bd5);width:22px}
+.pop{position:absolute;transform:translate(-50%,-50%);text-align:center;font-weight:700;pointer-events:none;animation:pop 1.6s ease-out forwards;white-space:nowrap;text-shadow:0 3px 0 rgba(0,0,0,.35)}
+.pop .t{font-size:15px;letter-spacing:.5px;background:rgba(28,44,30,.75);padding:3px 10px;border-radius:12px;display:inline-block}
+.pop .d{font-size:34px;color:#ffe066;display:block}
+.pop.bad .d{color:#ff8a6a}
+@keyframes pop{0%{opacity:0;margin-top:20px;transform:translate(-50%,-50%) scale(.6)}12%{opacity:1;transform:translate(-50%,-50%) scale(1.12)}22%{transform:translate(-50%,-50%) scale(1)}75%{opacity:1}100%{opacity:0;margin-top:-50px}}
+.end{position:fixed;inset:0;background:rgba(10,24,14,.62);display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;pointer-events:auto;color:#fff}
+.end.show{display:flex;animation:fade .4s}
+@keyframes fade{from{opacity:0}to{opacity:1}}
+.end h1{margin:0;font-size:52px;letter-spacing:1px;text-shadow:0 4px 0 rgba(0,0,0,.35)}
+.end .badge{width:96px;height:96px;border-radius:24px;background:#ffd34d;color:#5a3a00;display:grid;place-items:center;font-size:48px;box-shadow:0 6px 0 #b8861a}
+.end.lose .badge{background:#ef7d45;color:#fff;box-shadow:0 6px 0 #a8401a}
+.end .rw{font-size:18px;font-weight:600;background:rgba(28,44,30,.8);padding:8px 18px;border-radius:14px}
+.end .again{margin-top:8px;font-size:20px;font-weight:700;background:#4fc3a1;padding:12px 30px;border-radius:16px;box-shadow:0 5px 0 #23826a;cursor:pointer}
+.intro{position:fixed;inset:0;display:none;flex-direction:column;align-items:center;justify-content:space-between;padding:calc(18px + env(safe-area-inset-top)) 18px calc(22px + env(safe-area-inset-bottom));box-sizing:border-box;color:#fff;pointer-events:auto;
+ background:linear-gradient(180deg,rgba(10,24,14,.55),rgba(10,24,14,0) 34%,rgba(10,24,14,0) 52%,rgba(10,24,14,.78))}
+.intro.show{display:flex;animation:fade .4s}
+.intro .tt{text-align:center;margin-top:6px}
+.intro .tt h1{margin:0;font-family:Cinzel,Georgia,serif;font-weight:900;font-size:40px;line-height:1;letter-spacing:.04em;background:linear-gradient(180deg,#fff3c4,#e8b83a 60%,#b07a1c);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 3px 0 rgba(0,0,0,.55))}
+.intro .tt h1 span{font-size:30px}
+.intro .tt .sub{margin-top:8px;display:inline-block;font-weight:700;font-size:15px;letter-spacing:.18em;background:rgba(239,125,69,.95);padding:4px 14px;border-radius:20px;box-shadow:0 3px 0 #a8401a}
+.intro .coins{position:absolute;top:calc(14px + env(safe-area-inset-top));right:14px;font-weight:700;font-size:15px;background:rgba(28,44,30,.75);border:2px solid rgba(255,255,255,.2);padding:4px 11px;border-radius:14px}
+.intro .low{width:100%;max-width:380px;display:flex;flex-direction:column;gap:12px;align-items:stretch}
+.howto{background:rgba(28,44,30,.8);border:2px solid rgba(255,255,255,.18);border-radius:18px;padding:10px 12px;display:grid;grid-template-columns:34px 1fr;gap:7px 10px;align-items:center;font-size:14px;font-weight:600}
+.howto i{font-style:normal;width:34px;height:34px;border-radius:50%;background:#ffd34d;color:#5a3a00;display:grid;place-items:center;font-size:17px;font-weight:700}
+.howto b{color:#ffd34d}
+.play{font-size:26px;font-weight:700;text-align:center;background:radial-gradient(circle at 50% 30%,#ffb35c,#f06a28 75%);border:4px solid #fff3dc;border-radius:22px;padding:14px;box-shadow:0 6px 0 #a8401a,0 10px 24px rgba(0,0,0,.3);cursor:pointer;letter-spacing:.06em;text-shadow:0 2px 0 rgba(120,40,0,.6)}
+.play:active{transform:translateY(4px);box-shadow:0 2px 0 #a8401a}
+.back{text-align:center;font-weight:700;font-size:15px;color:#fff;text-decoration:none;background:rgba(28,44,30,.75);border:2px solid rgba(255,255,255,.22);border-radius:16px;padding:10px;display:block}
+.end .row2{display:flex;gap:10px;margin-top:8px}
+.end .menu{font-size:20px;font-weight:700;background:rgba(28,44,30,.85);border:2px solid rgba(255,255,255,.3);padding:12px 22px;border-radius:16px;cursor:pointer}
+.end .again{margin-top:0}
+.end .tot{font-size:14px;opacity:.85}
+.load{position:fixed;inset:0;background:#8cc4f2;display:grid;place-items:center;color:#2b5a2f;font-weight:700;font-size:20px}
+</style></head><body>
+<div id="hud">
+ <div class="top">
+  <div class="card" id="cP"><div class="who"><span class="av p">★</span>YOU</div><div class="bar p"><i id="hpP" style="width:100%"></i></div><div class="hp" id="tP">100%</div></div>
+  <div class="vs">VS</div>
+  <div class="card r" id="cE"><div class="who"><span class="av e">☠</span>RUSTY</div><div class="bar e"><i id="hpE" style="width:100%"></i></div><div class="hp" id="tE">100%</div></div>
+ </div>
+ <div class="turn" id="turn">YOUR TURN</div>
+ <div class="wind" id="wind">WIND ◀ 2</div>
+ <div class="side l ctl" id="sA"><div class="lbl">ANGLE</div><div class="track" id="trA"><div class="knob" id="kA">▲</div></div><div class="val" id="vA">32°</div></div>
+ <div class="side r ctl" id="sP" style="pointer-events:none"><div class="lbl">POWER</div><div class="track" id="trP"><div class="fill" id="fP"></div><div class="knob" id="kP">●</div></div><div class="val" id="vP">50%</div></div>
+ <div class="bottom ctl">
+  <div class="row"><div class="ammo btn sel" id="am0"><div><b></b>x∞</div></div><div class="hint" id="hint"><b>☝</b> DRAG TO AIM<br><span>RELEASE TO FIRE</span></div><div class="ammo big btn" id="am1"><div><b></b><span id="bigN">x2</span></div></div></div>
+ </div>
+ <div id="pops"></div>
+ <div style="position:absolute;left:6px;bottom:2px;font-size:10px;opacity:.6" id="ver"></div>
+</div>
+<div class="end" id="end"><div class="badge" id="endB">★</div><h1 id="endT">VICTORY</h1><div class="rw" id="endR">+300 coins</div><div class="tot" id="endTot"></div><div class="row2"><div class="menu" id="toMenu">MENU</div><div class="again" id="again">PLAY AGAIN</div></div></div>
+<div class="intro" id="intro">
+ <div class="coins">🪙 <span id="inCoins">0</span></div>
+ <div class="tt"><h1>TANK<br><span>DUEL</span></h1><div class="sub">ARTILLERY BATTLE</div></div>
+ <div class="low">
+  <div class="howto">
+   <i>↔</i><div>Drag <b>left / right</b> to turn the turret</div>
+   <i>↓</i><div>Pull <b>down</b> for more power</div>
+   <i>✋</i><div><b>Let go</b> to fire!</div>
+   <i>◢</i><div>Left bar sets the <b>angle</b> · watch the <b>wind</b></div>
+  </div>
+  <div class="play" id="playBtn">PLAY</div>
+ </div>
+</div>
+<div class="load" id="load">Loading…</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+<script src="main.js?v=284"></script></body></html>
